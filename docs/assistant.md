@@ -136,6 +136,7 @@ runs that passed and the share of conversations that passed all three times, bec
 |---|---|
 | Turn finished, only real products, at most 3, no invented price, searched when it should | Rules |
 | Recommended an exact match | ESCI labels, and a model for products without a label |
+| Every product fits what the shopper said, or the reply says what it misses (hard set) | Model |
 | Claims are supported by the listing | Model |
 | The behaviour the scripted conversation is about | Model |
 
