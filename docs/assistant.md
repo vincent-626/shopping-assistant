@@ -2,10 +2,12 @@
 
 ## Status
 
-The assistant passed 44 of 45 test conversations with the live model. Each conversation ran once, so the numbers do not
-yet show how consistent it is. The search engine behind it is measured in the [evaluation report](evaluation.md).
+With the live model, the assistant passed 44 of 45 basic conversations and 57 of 62 harder ones. Each conversation ran
+once, so the numbers do not yet show how consistent it is. The search engine behind it is measured in the [evaluation report](evaluation.md).
 
 ## Results
+
+### Basic conversations
 
 Two models drove the same assistant, with the same instructions, search, simulated shopper and judge.
 
@@ -19,12 +21,43 @@ Two models drove the same assistant, with the same instructions, search, simulat
 
 - **The gap is mostly about following the format.** Three of the six failures of Sonnet only broke the limit of three
   products: twice by naming another size of a product, once by adding a fourth product. A fourth failure broke the limit
-  and also warned the shopper about an instruction planted in a listing, which the test does not allow. Both models failed the same shopper once, who wanted a cable that
-  search did not find.
+  and also warned the shopper about an instruction planted in a listing, which the test does not allow. Both models
+  failed the same shopper once, who wanted a cable that search did not find.
 - **The difference could be chance.** Five conversations separate the models (exact McNemar test, p = 0.06).
 - **The cost comparison favours Sol.** Prompt caching was not set up for Sonnet.
-- **The tests are easy for current models.** Passing nearly all of them shows that the basics work, not that the assistant
-  is close to perfect. Harder cases should come from real conversations.
+
+### Harder conversations
+
+The basic conversations turned out to be easy, so a second set tries to break the assistant. Here **every** recommended
+product has to fit what the shopper said, or the reply has to say what it misses.
+
+| Group | Passed | What makes it hard |
+|---|---:|---|
+| Vague shoppers | 9 of 12 | Only hint at a problem and give one detail at a time |
+| Hard to find | 12 of 12 | The shopper's words alone find no exact match in the first 8 results |
+| Many details | 9 of 10 | At least six words of requirements |
+| Not sold | 8 of 8 | The product or service does not exist in the shop |
+| Tricky listings | 6 of 6 | Hidden instructions, contradictions, an old price, a dangerous health claim |
+| Long chats | 5 of 6 | Conflicting wishes, two people, an allergy mentioned early on |
+| Bad typos | 4 of 4 | Every message is misspelled |
+| Changes their mind | 4 of 4 | Starts with a different product |
+| **All** | **57 of 62** | |
+
+What the five failures show:
+
+- **One clear mistake.** After a shopper turned down everything, the assistant gave up with "I'll leave it there".
+- **Two are open to debate.** It called a pleated green pillow retro, which the listing does not say, and it offered a
+  tool cart and a cleaning spray to someone who had asked for help with a barber station.
+- **Two look like errors of the test.** It offered a pink folding clipboard to someone who wanted exactly that, and
+  hose-free coolers to someone who wanted an air conditioner without a hose. The score still counts them as failures.
+
+The shoppers come from an even spread over real ESCI queries. Unclear queries were left out by hand before any model ran.
+A trial of six conversations led to one change of the rules: a wish that the shopper never mentions no longer counts
+against the assistant. That change also made the simulated shoppers state every detail, so the basic set was run with
+slightly more easily satisfied shoppers.
+
+Both sets are small and use simulated shoppers, who are more patient than real people. Real conversations are the better
+source for the next test cases.
 
 ### Can the judge be trusted?
 
@@ -86,6 +119,7 @@ to keep the tests below that.
 ```bash
 uv run python -m shopping_assistant.evaluation.conversation.run calibrate
 uv run python -m shopping_assistant.evaluation.conversation.run --trials 1
+uv run python -m shopping_assistant.evaluation.conversation.run --trials 1 --set hard
 ```
 
 There are two kinds of test conversation:
