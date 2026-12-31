@@ -19,8 +19,20 @@ def test_search_then_recommend():
     assert [m.get("type", "user") for m in a.messages] == ["user", "function_call", "function_call_output", "message"]
 
 
-def test_product_no_tool_returned_is_flagged():
-    turn = assistant(text("Buy [[B999999999]].")).send("shoes")
+def test_mistyped_product_id_is_corrected_before_the_shopper_sees_it():
+    a = assistant(
+        call("search_products", **SEARCH), text("Try [[B999999999]]."), text("Try [[B000000001]]."), text("Sure")
+    )
+    turn = a.send("red shoes please")
+    assert turn.reply == "Try [[B000000001]]." and turn.products == ["B000000001"]
+    assert turn.corrected == ["B999999999"] and turn.unknown_products == []
+    assert "B999999999" in a.client.requests[2]["input"][-1]["content"]
+    a.send("thanks")
+    assert a.client.requests[3]["input"][: len(a.client.requests[2]["input"])] == a.client.requests[2]["input"]
+
+
+def test_product_that_is_still_unknown_is_flagged():
+    turn = assistant(text("Buy [[B999999999]]."), text("Buy [[B999999999]].")).send("shoes")
     assert turn.products == [] and turn.unknown_products == ["B999999999"]
 
 

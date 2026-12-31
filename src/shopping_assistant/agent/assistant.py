@@ -10,6 +10,10 @@ from .tools import Toolbox, definitions
 
 MAX_STEPS = 8
 PRODUCT_REF = re.compile(r"\[\[([A-Z0-9]{10})\]\]")
+CORRECTION = """\
+The shopper has not seen your last reply, because no tool returned these product ids: {ids}. Write the whole reply \
+again with the correct ids from the tool results, or without those products. Do not mention this correction.\
+"""
 
 SYSTEM = """\
 You are the shopping assistant of an online shop. You help shoppers find products in the shop's catalogue.
@@ -46,6 +50,7 @@ class Turn:
     status: str = "ok"  # ok, refused, truncated, too_many_steps
     products: list[str] = field(default_factory=list)  # recommended, and seen in a tool result
     unknown_products: list[str] = field(default_factory=list)  # mentioned, but never returned by a tool
+    corrected: list[str] = field(default_factory=list)  # unknown products in a first draft that was sent back
     steps: list[dict] = field(default_factory=list)
     model: str = ""
     seconds: float = 0.0
@@ -94,12 +99,15 @@ class Assistant:
             del self.messages[before:]
             turn.reply = REFUSAL if turn.status == "refused" else APOLOGY
         turn.seconds = round(time.perf_counter() - start, 3)
-        mentioned = list(dict.fromkeys(PRODUCT_REF.findall(turn.reply)))
-        turn.products = [p for p in mentioned if p in self.toolbox.seen]
-        turn.unknown_products = [p for p in mentioned if p not in self.toolbox.seen]
+        turn.unknown_products = self._unknown(turn.reply)
+        turn.products = [p for p in mentioned(turn.reply) if p not in turn.unknown_products]
         return turn
 
+    def _unknown(self, reply: str) -> list[str]:
+        return [p for p in mentioned(reply) if p not in self.toolbox.seen]
+
     def _loop(self, turn: Turn):
+        """Call the model until it replies. A reply with a mistyped product id is sent back once."""
         for _ in range(MAX_STEPS):
             response = self._call()
             turn.model = response.model
@@ -124,7 +132,11 @@ class Assistant:
             calls = [item for item in response.output if item.type == "function_call"]
             if not calls:
                 turn.reply = "\n\n".join(part.text for part in parts).strip()
-                return
+                unknown = self._unknown(turn.reply)
+                if not unknown or turn.corrected:
+                    return
+                turn.corrected = unknown
+                self.messages.append({"role": "developer", "content": CORRECTION.format(ids=", ".join(unknown))})
             for call in calls:
                 arguments = parse_arguments(call.arguments)
                 output, is_error = self.toolbox.run(call.name, arguments)
@@ -132,6 +144,10 @@ class Assistant:
                 output = f"Error: {output}" if is_error else output
                 self.messages.append({"type": "function_call_output", "call_id": call.call_id, "output": output})
         turn.status = "too_many_steps"
+
+
+def mentioned(reply: str) -> list[str]:
+    return list(dict.fromkeys(PRODUCT_REF.findall(reply)))
 
 
 def parse_arguments(text: str) -> dict:

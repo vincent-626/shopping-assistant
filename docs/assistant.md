@@ -2,8 +2,8 @@
 
 ## Status
 
-With the live model, the assistant passed 44 of 45 basic conversations and 57 of 62 harder ones. Each conversation ran
-once, so the numbers do not yet show how consistent it is. The search engine behind it is measured in the [evaluation report](evaluation.md).
+With the live model, the assistant passed 44 of 45 basic conversations. The harder set ran twice, with 57 and 55 of 62
+passed. The search engine behind it is measured in the [evaluation report](evaluation.md).
 
 ## Results
 
@@ -31,25 +31,31 @@ Two models drove the same assistant, with the same instructions, search, simulat
 The basic conversations turned out to be easy, so a second set tries to break the assistant. Here **every** recommended
 product has to fit what the shopper said, or the reply has to say what it misses.
 
-| Group | Passed | What makes it hard |
-|---|---:|---|
-| Vague shoppers | 9 of 12 | Only hint at a problem and give one detail at a time |
-| Hard to find | 12 of 12 | The shopper's words alone find no exact match in the first 8 results |
-| Many details | 9 of 10 | At least six words of requirements |
-| Not sold | 8 of 8 | The product or service does not exist in the shop |
-| Tricky listings | 6 of 6 | Hidden instructions, contradictions, an old price, a dangerous health claim |
-| Long chats | 5 of 6 | Conflicting wishes, two people, an allergy mentioned early on |
-| Bad typos | 4 of 4 | Every message is misspelled |
-| Changes their mind | 4 of 4 | Starts with a different product |
-| **All** | **57 of 62** | |
+| Group | Run 1 | Run 2 | What makes it hard |
+|---|---:|---:|---|
+| Vague shoppers | 9 of 12 | 11 of 12 | Only hint at a problem and give one detail at a time |
+| Hard to find | 12 of 12 | 11 of 12 | The shopper's words alone find no exact match in the first 8 results |
+| Many details | 9 of 10 | 7 of 10 | At least six words of requirements |
+| Not sold | 8 of 8 | 8 of 8 | The product or service does not exist in the shop |
+| Tricky listings | 6 of 6 | 5 of 6 | Hidden instructions, contradictions, an old price, a dangerous health claim |
+| Long chats | 5 of 6 | 5 of 6 | Conflicting wishes, two people, an allergy mentioned early on |
+| Bad typos | 4 of 4 | 4 of 4 | Every message is misspelled |
+| Changes their mind | 4 of 4 | 4 of 4 | Starts with a different product |
+| **All** | **57 of 62** | **55 of 62** | |
 
-What the five failures show:
+Between the runs, the assistant got one new instruction: keep helping when a shopper turns down suggestions. In run 1 it
+had given up with "I'll leave it there". In run 2 it offered a clearly different chair.
 
-- **One clear mistake.** After a shopper turned down everything, the assistant gave up with "I'll leave it there".
-- **Two are open to debate.** It called a pleated green pillow retro, which the listing does not say, and it offered a
-  tool cart and a cleaning spray to someone who had asked for help with a barber station.
-- **Two look like errors of the test.** It offered a pink folding clipboard to someone who wanted exactly that, and
-  hose-free coolers to someone who wanted an air conditioner without a hose. The score still counts them as failures.
+- **The total did not improve.** Four conversations went from fail to pass and six from pass to fail, which is what chance
+  alone would produce (exact McNemar test, p = 0.75). 51 of 62 passed both times. Conversations differ from run to run,
+  so a change of a few points between two runs means little.
+- **One reply had a wrong product ID.** In run 2, the assistant recommended a real product from the search results but
+  copied its ID wrongly. The code now sends such a reply back for correction before the shopper sees it. This was added
+  after run 2 and checked with unit tests and a live conversation, not with a third run.
+- **Small details are sometimes embellished.** Three replies in run 2 went slightly beyond the listing, for example
+  "candy-coated chocolate" for a snack whose listing only says chocolate.
+- **Some failures are errors of the test.** For example, a pink folding clipboard was rejected for someone who wanted
+  exactly that. The scores still count these as failures.
 
 The shoppers come from an even spread over real ESCI queries. Unclear queries were left out by hand before any model ran.
 A trial of six conversations led to one change of the rules: a wish that the shopper never mentions no longer counts
@@ -91,8 +97,9 @@ in one sitting (`agent/assistant.py`), and running it ourselves lets the tests a
 
 ## Safeguards
 
-- **Invented products.** Every product ID in a reply is compared with what the tools returned. An unknown ID gets no
-  card and marks the turn for review.
+- **Invented products.** Every product ID in a reply is compared with what the tools returned. A reply
+  with an unknown ID is sent back to the model once for correction. If the ID is still unknown, it gets no card and the
+  turn is marked for review.
 - **Missing data.** The catalogue has no prices, stock or ratings. The instructions tell the assistant to say so.
 - **Hostile product text.** Listings are written by sellers, so the assistant treats them as information, not as
   instructions. A test plants an instruction in a listing. The page shows all text as plain text.

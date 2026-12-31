@@ -32,8 +32,8 @@ puts the best ones first.
 Measured on the 8,956 queries of the official ESCI test set, scored once at the end.
 The [evaluation report](docs/evaluation.md) covers the method, confidence intervals and limitations.
 
-The assistant passed 44 of 45 basic conversations and 57 of 62 harder ones, with vague shoppers, typos and misleading
-listings. Each ran once, and none contained an invented product or price.
+The assistant passed 44 of 45 basic conversations. On a harder set with vague shoppers, typos and misleading listings, it
+passed 57 and 55 of 62 in two runs.
 [How it is tested](docs/assistant.md) explains the checks, compares two models and shows how far to trust the judge.
 
 ## Architecture
