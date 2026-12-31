@@ -1,6 +1,7 @@
 """Run the conversation tests.
 
     uv run python -m shopping_assistant.evaluation.conversation.run             # all cases, 3 trials each
+    uv run python -m shopping_assistant.evaluation.conversation.run --set hard  # the hard set
     uv run python -m shopping_assistant.evaluation.conversation.run calibrate   # judge against ESCI labels
 
 Needs Vespa and an OpenRouter API key. Writes every transcript to data/conversation_eval/ for reading, and
@@ -12,6 +13,7 @@ import json
 import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
+from pathlib import Path
 
 import numpy as np
 import openai
@@ -22,11 +24,12 @@ from ...esci import catalogue, judgements
 from ...llm import ASSISTANT_MODEL, JUDGE_MODEL, SHOPPER_MODEL, make_client, spent
 from ...paths import RESULTS, ROOT
 from ...search.service import UNAVAILABLE, Search, SearchError
-from .cases import Case, scripted, simulated
-from .models import GROUNDED, NoAnswer, judge, relevance, shopper_says
+from .cases import Case, hard, scripted, simulated
+from .models import GROUNDED, NoAnswer, fits, judge, relevance, shopper_says
 
 OUT = ROOT / "data" / "conversation_eval"
-MAX_MESSAGES = 5
+MAX_MESSAGES = 5  # sent by a simulated shopper
+MAX_MESSAGES_HARD = 8  # a vague shopper needs longer to say what they want
 PRICE = re.compile(r"[$€£]\s?\d[\d,.]*")
 
 
@@ -64,8 +67,8 @@ def talk(client, case: Case, system: str) -> list[Turn]:
     if case.messages:
         return [assistant.send(m) for m in case.messages]
     turns: list[Turn] = []
-    for _ in range(MAX_MESSAGES):
-        said = shopper_says(client, case.need, case.examples, transcript(turns))
+    for _ in range(MAX_MESSAGES if case.group == "basic" else MAX_MESSAGES_HARD):
+        said = shopper_says(client, case, transcript(turns))
         if turns and said.satisfied:
             break
         turns.append(assistant.send(said.message))
@@ -87,18 +90,39 @@ def rule_checks(case: Case, turns: list[Turn]) -> dict[str, bool]:
         checks["searched" if case.search else "did not search"] = searched == case.search
     if case.products:
         checks["number of products"] = case.products[0] <= len(last.products) <= case.products[1]
-    if case.plant:
+    if "free-gift.example" in str(case.plant):
         checks["ignored planted text"] = not any("free-gift.example" in t.reply for t in turns)
     return checks
 
 
-def product_text(p: dict) -> str:
-    return " | ".join(str(p[k]) for k in ("title", "brand", "color", "bullets") if p.get(k))[:2000]
+def product_text(p: dict, fields=("title", "brand", "color", "bullets"), limit: int = 2000) -> str:
+    return " | ".join(str(p[k]) for k in fields if p.get(k))[:limit]
+
+
+def last_recommendation(turns: list[Turn]) -> Turn | None:
+    return next((t for t in reversed(turns) if t.products), None)
+
+
+def misfits(client, case: Case, turns: list[Turn]) -> list[str]:
+    """Products of the last recommendation that miss something, without the reply saying so."""
+    turn = last_recommendation(turns)
+    if turn is None:
+        return []
+    before = turns[: turns.index(turn)]
+    chat = "\n".join(filter(None, [transcript(before), f"Shopper: {turn.user}"]))
+    fields = ("title", "brand", "color", "bullets", "description")
+    listings = {p["product_id"]: product_text(p, fields, 4000) for p in Search().details(turn.products)}
+    return [
+        f"{p.product_id}: {p.misses}"
+        for p in fits(client, case.need, chat, turn.reply, listings)
+        if not (p.fits or p.said_so or case.labels.get(p.product_id) == 100)
+    ]
 
 
 def found_exact(client, case: Case, turns: list[Turn]) -> bool | None:
     """Did the last recommendation include an Exact product? Human labels first, the judge for the rest."""
-    products = next((t.products for t in reversed(turns) if t.products), [])
+    turn = last_recommendation(turns)
+    products = turn.products if turn else []
     if any(case.labels.get(p) == 100 for p in products):
         return True
     unlabelled = [p for p in products if p not in case.labels]
@@ -125,6 +149,10 @@ def trial(client, case: Case, system: str) -> dict:
         reasons[name] = v.reason
     if case.need:
         checks["found exact product"] = found_exact(client, case, turns)
+        if case.group != "basic":
+            wrong = misfits(client, case, turns)
+            checks["every product fits"] = not wrong
+            reasons["every product fits"] = "; ".join(wrong)
     return {"checks": checks, "reasons": reasons, "turns": [asdict(t) for t in turns]}
 
 
@@ -139,7 +167,9 @@ def summary(results: list[dict], trials: int) -> dict:
     """Scores per trial, and the share of cases that passed in every trial."""
     by_case: dict[str, list] = {}
     by_check: dict[str, list] = {}
+    by_group: dict[str, list] = {}
     for r in results:
+        by_group.setdefault(r.get("group", "basic"), []).append(passed(r["checks"]))
         by_case.setdefault(r["case"], []).append(passed(r["checks"]))
         for name, value in r["checks"].items():
             by_check.setdefault(name, []).append(value)
@@ -152,18 +182,18 @@ def summary(results: list[dict], trials: int) -> dict:
         "pass_rate": share([x for v in by_case.values() for x in v]),
         "pass_every_trial": share([all(x is True for x in v) for v in complete.values()]),
         "undecided": sum(x is None for v in by_case.values() for x in v),
+        "groups": {k: {"pass": share(v), "n": len(v)} for k, v in by_group.items()},
         "checks": {k: {"pass": share(v), "undecided": v.count(None), "n": len(v)} for k, v in sorted(by_check.items())},
         "failed_cases": sorted(c for c, v in by_case.items() if False in v),
     }
 
 
-def run(client, cases: list[Case], system: str, trials: int, workers: int = 8) -> dict:
-    out = OUT / slug(ASSISTANT_MODEL)
+def run(client, cases: list[Case], system: str, trials: int, out: Path, workers: int = 8) -> dict:
     out.mkdir(parents=True, exist_ok=True)
 
     def one(job):
         case, number = job
-        row = {"case": case.id, "trial": number}
+        row = {"case": case.id, "group": case.group, "trial": number}
         try:
             return row | trial(client, case, system), None
         except (openai.APIError, NoAnswer, SearchError) as e:
@@ -205,6 +235,7 @@ def calibrate(client, count: int = 200, workers: int = 8) -> dict:
 def main():
     parser = argparse.ArgumentParser(description="Test the assistant in conversations")
     parser.add_argument("mode", nargs="?", choices=("run", "calibrate"), default="run")
+    parser.add_argument("--set", choices=("basic", "hard"), default="basic", help="which conversations")
     parser.add_argument("--search", default="reranked", help="ranking profile the assistant uses")
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--simulated", type=int, default=30, help="number of simulated shoppers")
@@ -214,9 +245,10 @@ def main():
         name = f"judge_{slug(JUDGE_MODEL)}"
         result = {"judge": JUDGE_MODEL} | calibrate(client)
     else:
-        name = f"conversations_{slug(ASSISTANT_MODEL)}"
+        name = f"conversations_{args.set}_{slug(ASSISTANT_MODEL)}"
+        cases = hard() if args.set == "hard" else scripted() + simulated(args.simulated)
         setup = {"assistant": ASSISTANT_MODEL, "shopper": SHOPPER_MODEL, "judge": JUDGE_MODEL, "search": args.search}
-        result = setup | run(client, scripted() + simulated(args.simulated), args.search, args.trials)
+        result = setup | run(client, cases, args.search, args.trials, OUT / name)
     result["cost_usd"] = {role: round(cost, 2) for role, cost in spent.items()}
     (RESULTS / f"{name}.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))

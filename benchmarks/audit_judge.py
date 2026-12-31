@@ -1,6 +1,6 @@
 """Check that the judge notices unsupported claims, by planting them in replies it has passed.
 
-python benchmarks/audit_judge.py data/conversation_eval/gpt-6.2-sol/results.jsonl
+python benchmarks/audit_judge.py data/conversation_eval/conversations_basic_gpt-6.2-sol/results.jsonl
 """
 
 import json

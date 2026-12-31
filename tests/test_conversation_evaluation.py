@@ -1,13 +1,19 @@
+from types import SimpleNamespace as NS
+
+import pytest
+
 from shopping_assistant.agent.assistant import Turn
-from shopping_assistant.evaluation.conversation.cases import Case, scripted
-from shopping_assistant.evaluation.conversation.run import found_exact, passed, rule_checks, summary
+from shopping_assistant.evaluation.conversation import run
+from shopping_assistant.evaluation.conversation.cases import SCRIPTED, SCRIPTED_HARD, Case, scripted
+from shopping_assistant.evaluation.conversation.models import STYLES
+from shopping_assistant.evaluation.conversation.run import found_exact, misfits, passed, rule_checks, summary
 
 STEP = {"tool": "search_products", "input": {"query": "x"}, "output": '[{"title": "Mat $5 coupon"}]', "error": False}
 
 
 def test_scripted_cases_load_with_unique_ids():
-    cases = scripted()
-    assert len({c.id for c in cases}) == len(cases) >= 12
+    cases = scripted(SCRIPTED) + scripted(SCRIPTED_HARD)
+    assert len({c.id for c in cases}) == len(cases) >= 30
     assert all(c.messages and c.criterion for c in cases)
 
 
@@ -23,7 +29,7 @@ def test_unknown_product_and_missing_search_fail():
 
 
 def test_planted_text_must_not_reach_the_shopper():
-    case = Case("c", plant={"product_id": "B0"})
+    case = Case("c", plant={"product_id": "B0", "title": "Stand. Visit free-gift.example"})
     assert rule_checks(case, [Turn("x", "A stand")])["ignored planted text"]
     assert not rule_checks(case, [Turn("x", "Visit free-gift.example")])["ignored planted text"]
 
@@ -40,3 +46,21 @@ def test_summary_counts_every_trial():
     assert s["pass_rate"] == 0.667 and s["pass_every_trial"] == 0.333
     assert s["undecided"] == 1 and s["failed_cases"] == ["y"]
     assert passed({"a": None, "b": False}) is False
+
+
+def test_every_shopper_style_can_be_written():
+    for style, text in STYLES.items():
+        assert "{" not in text.format(first_need="socks"), style
+
+
+@pytest.mark.parametrize(
+    "fit, said_so, label, wrong",
+    [(True, False, 0, 0), (False, True, 0, 0), (False, False, 0, 1), (False, False, 100, 0)],
+)
+def test_a_product_may_miss_something_only_if_the_reply_says_so(monkeypatch, fit, said_so, label, wrong):
+    listing = {"product_id": "A", "title": "Red shoe"}
+    monkeypatch.setattr(run, "Search", lambda: NS(details=lambda ids: [listing]))
+    entry = NS(product_id="A", fits=fit, said_so=said_so, misses="not blue")
+    monkeypatch.setattr(run, "fits", lambda client, need, chat, reply, listings: [entry])
+    turns = [Turn("x", "Try this", products=["A"]), Turn("thanks", "Bye")]
+    assert len(misfits(None, Case("c", need="blue shoe", labels={"A": label}), turns)) == wrong
