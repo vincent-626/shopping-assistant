@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shopping assistant</title>
+<style>
+  :root { color-scheme: light dark; --bg: light-dark(#f7f7f5, #171816); --card: light-dark(#fff, #222420);
+    --ink: light-dark(#1d1e1b, #ecece8); --soft: light-dark(#63655e, #a4a69e); --line: light-dark(#dedfd9, #383a35);
+    --accent: light-dark(#1f5f4a, #7cc7ab); --on-accent: light-dark(#fff, #10261d); }
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100dvh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink);
+    font: 16px/1.5 system-ui, sans-serif; }
+  header, form, #log { width: 100%; max-width: 44rem; margin: 0 auto; padding: 1rem; }
+  header { display: flex; justify-content: space-between; align-items: center; }
+  h1 { font-size: 1.05rem; margin: 0; }
+  #log { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 1rem; }
+  .user { align-self: flex-end; max-width: 80%; background: var(--accent); color: var(--on-accent);
+    padding: .6rem .9rem; border-radius: 1rem 1rem .25rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .reply { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .cards { display: grid; gap: .5rem; margin-top: .75rem; white-space: normal; }
+  .card { text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: .75rem;
+    padding: .75rem .9rem; font: inherit; color: inherit; cursor: pointer; }
+  .card:hover { border-color: var(--accent); }
+  .card small, .note { color: var(--soft); }
+  .card span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .card[aria-expanded="true"] span { -webkit-line-clamp: none; }
+  .rate { margin-top: .5rem; display: flex; gap: .5rem; }
+  .rate button, header button { background: none; border: 1px solid var(--line); border-radius: .5rem; color: var(--soft);
+    font: inherit; font-size: .85rem; padding: .35rem .7rem; cursor: pointer; }
+  .rate button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
+  form { display: flex; gap: .5rem; }
+  input { flex: 1; min-width: 0; font: inherit; padding: .7rem .9rem; border: 1px solid var(--line); border-radius: .75rem;
+    background: var(--card); color: inherit; }
+  form button { font: inherit; padding: .7rem 1.1rem; border: 0; border-radius: .75rem; background: var(--accent);
+    color: var(--on-accent); cursor: pointer; }
+  button:disabled { opacity: .5; cursor: default; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+</style>
+<header><h1>Shopping assistant</h1><button id="new" type="button">New chat</button></header>
+<main id="log" aria-live="polite"><p class="note">Tell me what you are looking for, for example “running shoes for flat feet”.</p></main>
+<form><input id="text" aria-label="Message" placeholder="What are you looking for?" maxlength="2000" autocomplete="off" autofocus>
+<button>Send</button></form>
+<script>
+const log = document.querySelector('#log'), form = document.querySelector('form'), input = document.querySelector('#text');
+const send = form.querySelector('button'), hello = log.innerHTML;
+const visitor = localStorage.visitor ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
+let conversation = null;
+
+const post = (path, body) => fetch(path, {method: 'POST', headers: {'content-type': 'application/json'},
+  body: JSON.stringify({visitor, conversation, ...body})});
+function add(tag, className, text, parent = log) {
+  const el = document.createElement(tag);
+  el.className = className;
+  el.textContent = text;  // never innerHTML: product text comes from sellers
+  parent.append(el);
+  return el;
+}
+function show(data) {
+  const names = Object.fromEntries(data.products.map((p, i) => [p.product_id, i + 1]));
+  const reply = add('div', 'reply', data.reply.replace(/\s*\[\[([A-Z0-9]{10})\]\]/g, (_, id) => names[id] ? ` (${names[id]})` : ''));
+  const cards = add('div', 'cards', '', reply);
+  data.products.forEach((p, i) => {
+    const card = add('button', 'card', '', cards);
+    card.type = 'button';
+    card.setAttribute('aria-expanded', 'false');
+    add('span', '', `${i + 1}. ${p.title}`, card);
+    add('small', '', [p.brand, p.color].filter(Boolean).join(' · '), card);
+    card.onclick = () => {
+      const open = card.getAttribute('aria-expanded') === 'true';
+      card.setAttribute('aria-expanded', String(!open));
+      if (!card.dataset.sent) { card.dataset.sent = 1; post('/api/event', {turn: data.turn, kind: 'click', product_id: p.product_id}); }
+    };
+  });
+  const rate = add('div', 'rate', '', reply);
+  for (const [kind, label] of [['up', 'Helpful'], ['down', 'Not helpful']]) {
+    const b = add('button', '', label, rate);
+    b.type = 'button';
+    b.onclick = () => {
+      rate.querySelectorAll('button').forEach(x => x.disabled = true);
+      b.setAttribute('aria-pressed', 'true');
+      post('/api/event', {turn: data.turn, kind});
+    };
+  }
+}
+form.onsubmit = async e => {
+  e.preventDefault();
+  const text = input.value.trim();
+  if (!text || send.disabled) return;
+  if (!conversation) log.replaceChildren();
+  add('div', 'user', text);
+  input.value = '';
+  send.disabled = true;
+  const wait = add('p', 'note', 'Looking…');
+  log.scrollTop = log.scrollHeight;
+  try {
+    const r = await post('/api/chat', {text});
+    const data = await r.json();
+    if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'That message could not be sent.');
+    conversation = data.conversation;
+    show(data);
+  } catch (err) {
+    add('p', 'note', err.message);
+    input.value = text;
+  }
+  wait.remove();
+  send.disabled = false;
+  log.scrollTop = log.scrollHeight;
+  input.focus();
+};
+document.querySelector('#new').onclick = () => { conversation = null; log.innerHTML = hello; input.focus(); };
+</script>
+</html>

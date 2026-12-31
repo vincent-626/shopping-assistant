@@ -1,0 +1,74 @@
+import anthropic
+import httpx2
+import pytest
+from fakes import FakeClient, FakeSearch, call, text
+from fastapi.testclient import TestClient
+
+from shopping_assistant.online import app as online
+from shopping_assistant.online.experiment import Experiment, Variant, compare, uneven_split_p, visitors_needed
+from shopping_assistant.online.store import Store
+
+VISITOR = "visitor-0001"
+SEARCH = {"query": "red shoes", "brand": None, "color": None}
+
+
+@pytest.fixture
+def chat(tmp_path, monkeypatch):
+    monkeypatch.setattr(online, "Search", lambda system: FakeSearch())
+
+    def make(*responses):
+        store = Store(tmp_path / "log.db")
+        return TestClient(online.create_app(store, lambda: FakeClient(*responses))), store
+
+    return make
+
+
+def say(client, message, **extra):
+    return client.post("/api/chat", json={"visitor": VISITOR, "text": message, **extra})
+
+
+def test_chat_logs_turns_and_feedback(chat):
+    client, store = chat(call("search_products", **SEARCH), text("Try [[B000000001]]."), text("You're welcome."))
+    first = say(client, "red shoes").json()
+    assert first["products"][0]["title"] == "Red Shoe"
+    assert say(client, "thanks", conversation=first["conversation"]).json()["turn"] == 1
+    event = {"visitor": VISITOR, "conversation": first["conversation"], "turn": 0, "kind": "down", "comment": "too red"}
+    assert client.post("/api/event", json=event).status_code == 204
+    [bad] = store.suspicious()
+    assert bad["reasons"] == ["rated down"] and bad["comment"] == "too red" and bad["messages"] == ["red shoes"]
+    [(_, [row])] = store.outcomes(online.EXPERIMENT.name).items()
+    assert row["thumbs_down"] == 1 and row["clicked"] == 0
+
+
+def test_other_visitors_cannot_use_a_conversation(chat):
+    client, _ = chat(text("Hi"))
+    cid = say(client, "hi").json()["conversation"]
+    stranger = {"visitor": "someone-else", "conversation": cid}
+    assert client.post("/api/chat", json={**stranger, "text": "hi"}).status_code == 404
+    assert client.post("/api/event", json={**stranger, "turn": 0, "kind": "up"}).status_code == 404
+
+
+def test_model_outage_is_a_503_and_the_chat_continues(chat):
+    down = anthropic.APIConnectionError(request=httpx2.Request("POST", "http://test"))
+    client, _ = chat(text("Hi"), down, text("Back again"))
+    cid = say(client, "hi").json()["conversation"]
+    assert say(client, "hello?", conversation=cid).status_code == 503
+    assert say(client, "hello?", conversation=cid).json()["reply"] == "Back again"
+
+
+def test_page_is_served(chat):
+    assert "Shopping assistant" in chat()[0].get("/").text
+
+
+def test_assignment_is_stable_and_even():
+    e = Experiment("x", (Variant("control"), Variant("treatment")))
+    names = [e.assign(f"visitor-{i}").name for i in range(10_000)]
+    assert names == [e.assign(f"visitor-{i}").name for i in range(10_000)]
+    assert 4800 < names.count("control") < 5200
+
+
+def test_statistics():
+    assert uneven_split_p([500, 500]) == 1 and uneven_split_p([600, 400]) < 0.001
+    low, high = compare([0, 1] * 500, [1, 1, 0] * 333)["ci95"]
+    assert low > 0 and low < 1 / 6 < high
+    assert 3700 < visitors_needed(0.10, 0.02) < 3900  # textbook value: 3,841
