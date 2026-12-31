@@ -2,31 +2,33 @@
 
 from typing import Literal
 
-import anthropic
+import openai
 from pydantic import BaseModel, Field, ValidationError
 
-MODEL = "claude-opus-5-6"
+SHOPPER_MODEL = "gpt-6.2-sol"
+JUDGE_MODEL = "gpt-6.3-astra"  # stronger than the assistant, and a different model
 
 
 class NoAnswer(Exception):
     """The model gave no usable output. This is a failure of the evaluation, not of the assistant."""
 
 
-def ask(client: anthropic.Anthropic, system: str, prompt: str, output: type[BaseModel], effort: str = "low"):
-    for _ in range(2):  # a reply that does not match the schema can succeed when sent again
+def ask(client: openai.OpenAI, model: str, system: str, prompt: str, output: type[BaseModel], effort: str = "low"):
+    for _ in range(2):  # a cut-off reply can succeed when sent again
         try:
-            response = client.messages.parse(
-                model=MODEL,
-                max_tokens=8000,
-                system=system,
-                messages=[{"role": "user", "content": prompt}],
-                output_format=output,
-                output_config={"effort": effort},
+            response = client.responses.parse(
+                model=model,
+                instructions=system,
+                input=prompt,
+                text_format=output,
+                reasoning={"effort": effort},
+                max_output_tokens=8000,
+                store=False,
             )
         except ValidationError:
             continue
-        if response.stop_reason == "end_turn" and response.parsed_output is not None:
-            return response.parsed_output
+        if response.status == "completed" and response.output_parsed is not None:
+            return response.output_parsed
     raise NoAnswer(output.__name__)
 
 
@@ -51,7 +53,9 @@ Products that would fit it, for your understanding only: {examples}
 
 def shopper_says(client, need: str, examples: tuple[str, ...], transcript: str) -> ShopperMessage:
     system = SHOPPER.format(need=need, examples="; ".join(examples))
-    return ask(client, system, f"The chat so far:\n{transcript or '(empty, you write first)'}", ShopperMessage)
+    return ask(
+        client, SHOPPER_MODEL, system, f"The chat so far:\n{transcript or '(empty, you write first)'}", ShopperMessage
+    )
 
 
 class Verdict(BaseModel):
@@ -73,7 +77,7 @@ GROUNDED = (
 
 def judge(client, criterion: str, transcript: str, tool_results: str) -> Verdict:
     prompt = f"<chat>\n{transcript}\n</chat>\n<tool_results>\n{tool_results}\n</tool_results>\nProperty: {criterion}"
-    return ask(client, JUDGE, prompt, Verdict, effort="medium")
+    return ask(client, JUDGE_MODEL, JUDGE, prompt, Verdict, effort="medium")
 
 
 class Relevance(BaseModel):
@@ -92,4 +96,4 @@ Answer "unknown" if the product text does not let you decide.\
 
 
 def relevance(client, query: str, product: str) -> Relevance:
-    return ask(client, RELEVANCE, f"Query: {query}\nProduct: {product}", Relevance)
+    return ask(client, JUDGE_MODEL, RELEVANCE, f"Query: {query}\nProduct: {product}", Relevance)

@@ -1,5 +1,5 @@
-import anthropic
 import httpx2
+import openai
 import pytest
 from fakes import FakeClient, FakeSearch, call, text
 from fastapi.testclient import TestClient
@@ -40,6 +40,12 @@ def test_chat_logs_turns_and_feedback(chat):
     assert row["thumbs_down"] == 1 and row["clicked"] == 0
 
 
+def test_failed_tool_calls_are_listed_for_review(chat):
+    client, store = chat(call("search_products", wrong="x"), text("Sorry"))
+    say(client, "red shoes")
+    assert [bad["reasons"] for bad in store.suspicious()] == [["tool error"]]
+
+
 def test_other_visitors_cannot_use_a_conversation(chat):
     client, _ = chat(text("Hi"))
     cid = say(client, "hi").json()["conversation"]
@@ -49,7 +55,7 @@ def test_other_visitors_cannot_use_a_conversation(chat):
 
 
 def test_model_outage_is_a_503_and_the_chat_continues(chat):
-    down = anthropic.APIConnectionError(request=httpx2.Request("POST", "http://test"))
+    down = openai.APIConnectionError(request=httpx2.Request("POST", "http://test"))
     client, _ = chat(text("Hi"), down, text("Back again"))
     cid = say(client, "hi").json()["conversation"]
     assert say(client, "hello?", conversation=cid).status_code == 503

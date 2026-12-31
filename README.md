@@ -3,7 +3,7 @@
 [![CI](https://github.com/vincent-626/esci-shopping-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/vincent-626/esci-shopping-assistant/actions/workflows/ci.yml)
 
 A conversational shopping assistant with its own product search, built on [Vespa](https://vespa.ai) and
-[Claude](https://platform.claude.com/docs), and measured on
+[OpenAI models](https://developers.openai.com/api/docs/models), and measured on
 [Amazon's Shopping Queries Dataset (ESCI)](https://github.com/amazon-science/esci-data).
 
 - **Search** over 1,215,854 US products: keywords and embeddings find candidates, and a reranker
@@ -12,8 +12,8 @@ A conversational shopping assistant with its own product search, built on [Vespa
 - **Evaluation** of both parts: search against human labels, and conversations against simulated shoppers.
 - **Improvement loop:** conversation log, ratings, A/B tests, and a list of failures to turn into new tests.
 
-> **Status:** search is measured. The assistant is covered by unit tests, but its conversation tests have not been
-> run against the live model yet.
+> **Status:** search is measured. The assistant works with the live model in a small trial, but the full conversation
+> tests have not been run yet.
 
 ## Results
 
@@ -50,15 +50,15 @@ You need Docker, [uv](https://docs.astral.sh/uv/), about 30 GB of free disk and 
 The script downloads the data and the embedding model, starts Vespa, and indexes the catalogue.
 On 4 CPU cores this takes about an hour, mostly spent computing embeddings.
 
-To chat with the assistant, sign in to the Claude API and open <http://localhost:8000>. Each message costs money.
+To chat with the assistant, set an [OpenAI API key](https://platform.openai.com/api-keys) and open
+<http://localhost:8000>. Each message costs money, about 1 US cent.
 
 ```bash
-ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+export OPENAI_API_KEY=...
 uv run uvicorn shopping_assistant.online.app:app
 ```
 
-The assistant uses Claude Opus 5.6, which requires 30-day data retention. If a safety filter declines a harmless
-request, another Claude model answers it.
+The assistant uses GPT-6.2 Sol. Set `ASSISTANT_MODEL` to try another OpenAI model.
 
 Search also works without the assistant:
 
@@ -112,7 +112,7 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 - [x] Shopping assistant with search and product-detail tools
 - [x] Conversation log, ratings and A/B testing
 - [ ] Embedding model trained on its own search mistakes
-- [ ] First live run of the conversation tests
+- [ ] Full run of the conversation tests
 
 ## Acknowledgements
 

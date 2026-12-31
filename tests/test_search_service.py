@@ -39,5 +39,13 @@ def test_error_with_http_200_is_not_an_empty_result(vespa):
         Search().search("shoes")
 
 
+def test_partial_results_are_not_passed_off_as_complete(vespa):
+    sent, answer = vespa
+    answer["root"]["coverage"] = {"full": False}
+    with pytest.raises(SearchError, match="unavailable"):
+        Search().search("shoes")
+    assert sent[0]["ranking.softtimeout.enable"] is False and sent[0]["timeout"] == "10.0s"
+
+
 def test_details_keep_the_order_and_skip_unknown(vespa):
     assert [p["product_id"] for p in Search().details(["B9", "B1"])] == ["B1"]

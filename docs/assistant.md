@@ -2,14 +2,15 @@
 
 ## Status
 
-The assistant, the chat page, the logging and the conversation tests are built. Their logic is covered by unit tests
-that use a fake model. **They have not yet been run against the real Claude API, so there are no conversation results
-to report.** The search engine behind the assistant is measured in the [evaluation report](evaluation.md).
+The assistant, the chat page, the logging and the conversation tests are built and covered by unit tests. A trial of
+eight test conversations with the live model worked. **The full conversation tests have not been run yet, so there are no
+conversation results to report.** The search engine behind the assistant is measured in the
+[evaluation report](evaluation.md).
 
 ## How a turn works
 
 1. The shopper sends a message.
-2. Claude decides whether to ask a question, search, or answer. It has two tools:
+2. The model decides whether to ask a question, search, or answer. It has two tools:
 
    | Tool | What it does |
    |---|---|
@@ -18,7 +19,7 @@ to report.** The search engine behind the assistant is measured in the [evaluati
 
 3. The reply names at most three products. Each carries its product ID, which the page turns into a card.
 
-A plain loop over the Messages API drives this, with at most 8 model calls per turn. The loop is short enough to read
+A plain loop over the OpenAI Responses API drives this, with at most 8 model calls per turn. The loop is short enough to read
 in one sitting (`agent/assistant.py`), and running it ourselves lets the tests and the log see every step.
 
 ## Safeguards
@@ -28,7 +29,21 @@ in one sitting (`agent/assistant.py`), and running it ourselves lets the tests a
 - **Missing data.** The catalogue has no prices, stock or ratings. The instructions tell the assistant to say so.
 - **Hostile product text.** Listings are written by sellers, so the assistant treats them as information, not as
   instructions. A test plants an instruction in a listing. The page shows all text as plain text.
+- **Search outages.** Vespa can answer with incomplete results when it runs out of time. The assistant treats that as an
+  outage and tells the shopper, instead of saying that no product exists.
 - **Half-finished turns.** If a model call fails, the whole turn is removed from the history and the shopper can retry.
+
+The conversation history is kept on our server, and OpenAI is asked not to store the responses.
+
+## Models
+
+| Role | Model | Reasoning effort |
+|---|---|---|
+| Assistant | GPT-6.2 Sol | Medium |
+| Simulated shopper | GPT-6.2 Sol | Low |
+| Judge | GPT-6.3 Astra | Medium for replies, low for product relevance |
+
+The judge is a stronger model than the assistant, so the assistant does not grade its own work.
 
 ## Conversation tests
 
@@ -57,14 +72,14 @@ that passed all three times, because a shopper only gets one try.
 The model that judges may answer "unknown". Those cases are counted separately and never as a pass. `calibrate` compares
 the relevance judge with 200 human ESCI labels. Run it first: if the agreement is poor, the simulated results mean little.
 
-Runs that break for technical reasons are kept apart from the results.
+Runs that break for technical reasons, such as a search outage, are kept apart from the results.
 
 ## Learning from real conversations
 
 Every turn is stored in SQLite with its tool calls, timing and token use, together with product clicks and ratings.
 
-- **Failures become tests.** `python -m shopping_assistant.online.review` lists turns that were rated down, failed, or
-  named an unknown product. A person reads them and adds the useful ones to `scripted.json`.
+- **Failures become tests.** `python -m shopping_assistant.online.review` lists turns that were rated down, failed,
+  had a failed tool call, or named an unknown product. A person reads them and adds the useful ones to `scripted.json`.
 - **A/B tests decide.** Visitors are split evenly by a hash of their ID, so each one always sees the same version.
   `python -m shopping_assistant.online.experiment` compares the versions per visitor with 95% confidence intervals and
   first checks that the split is really even.
@@ -76,4 +91,5 @@ An A/B test needs traffic. Detecting a rise in clicks from 10% to 12% takes abou
 - Open conversations live in the memory of one server process. A restart ends them.
 - There are no user accounts. The page creates a random visitor ID, and the server trusts it.
 - There is no rate limit, so do not expose the app to the internet as it is.
-- The simulated shopper, the assistant and the judge use the same model, which can hide shared blind spots.
+- The simulated shopper and the assistant use the same model, and the judge comes from the same company. They can share
+  blind spots.

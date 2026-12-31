@@ -17,7 +17,7 @@ class Variant:
 
     name: str
     search: str = "hybrid"
-    effort: str = "low"
+    effort: str = "medium"
 
 
 @dataclass(frozen=True)

@@ -1,14 +1,16 @@
 """The shopping assistant: one conversation, driven by a small tool loop."""
 
+import json
+import os
 import re
 import time
 from dataclasses import dataclass, field
 
-import anthropic
+import openai
 
 from .tools import Toolbox, definitions
 
-MODEL = "claude-opus-5-6"
+MODEL = os.environ.get("ASSISTANT_MODEL", "gpt-6.2-sol")
 MAX_STEPS = 8
 PRODUCT_REF = re.compile(r"\[\[([A-Z0-9]{10})\]\]")
 
@@ -42,7 +44,7 @@ class Turn:
 
     user: str
     reply: str = ""
-    status: str = "ok"  # ok, refused, truncated, too_many_steps, schema_failed
+    status: str = "ok"  # ok, refused, truncated, too_many_steps
     products: list[str] = field(default_factory=list)  # recommended, and seen in a tool result
     unknown_products: list[str] = field(default_factory=list)  # mentioned, but never returned by a tool
     steps: list[dict] = field(default_factory=list)
@@ -58,24 +60,23 @@ REFUSAL = "Sorry, I can't help with that. I can help you find a product in our s
 class Assistant:
     """Holds the history of one conversation. The history is only ever appended to."""
 
-    def __init__(self, toolbox: Toolbox, client=None, model: str = MODEL, effort: str = "low", system: str = SYSTEM):
+    def __init__(self, toolbox: Toolbox, client=None, model: str = MODEL, effort: str = "medium", system: str = SYSTEM):
         self.toolbox = toolbox
-        self.client = client or anthropic.Anthropic()
+        self.client = client or openai.OpenAI()
         self.model, self.effort, self.system = model, effort, system
         self.messages: list[dict] = []
 
     def _call(self):
-        return self.client.beta.messages.create(
+        return self.client.responses.create(
             model=self.model,
-            max_tokens=16000,
-            system=self.system,
+            instructions=self.system,
             tools=definitions(),
-            messages=self.messages,
-            output_config={"effort": self.effort},
-            cache_control={"type": "ephemeral"},
-            # If a safety classifier declines a harmless request, another model answers instead.
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",
+            input=self.messages,
+            reasoning={"effort": self.effort},
+            max_output_tokens=16000,
+            # Conversations are not stored at OpenAI, so the reasoning travels encrypted in our own history.
+            store=False,
+            include=["reasoning.encrypted_content"],
         )
 
     def send(self, text: str) -> Turn:
@@ -99,23 +100,39 @@ class Assistant:
         for _ in range(MAX_STEPS):
             response = self._call()
             turn.model = response.model
-            for name in ("input_tokens", "output_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
-                turn.tokens[name] = turn.tokens.get(name, 0) + (getattr(response.usage, name, 0) or 0)
-            if response.stop_reason not in ("end_turn", "tool_use"):
-                turn.status = {
-                    "refusal": "refused",
-                    "max_tokens": "truncated",
-                    "schema_enforcement_failed": "schema_failed",
-                }.get(response.stop_reason, "truncated")
+            for name, count in (
+                ("input_tokens", response.usage.input_tokens),
+                ("cached_input_tokens", response.usage.input_tokens_details.cached_tokens),
+                ("output_tokens", response.usage.output_tokens),
+            ):
+                turn.tokens[name] = turn.tokens.get(name, 0) + count
+            if response.status != "completed":
+                filtered = response.incomplete_details and response.incomplete_details.reason == "content_filter"
+                turn.status = "refused" if filtered else "truncated"
                 return
-            self.messages.append({"role": "assistant", "content": response.content})
-            if response.stop_reason == "end_turn":
-                turn.reply = "\n\n".join(b.text for b in response.content if b.type == "text").strip()
+            # "Commentary" messages are progress notes for developers, not the reply.
+            messages = [i for i in response.output if i.type == "message" and getattr(i, "phase", None) != "commentary"]
+            parts = [part for message in messages for part in message.content]
+            if any(part.type == "refusal" for part in parts):
+                turn.status = "refused"
                 return
-            results = []
-            for call in (b for b in response.content if b.type == "tool_use"):
-                output, is_error = self.toolbox.run(call.name, call.input)
-                turn.steps.append({"tool": call.name, "input": call.input, "output": output, "error": is_error})
-                results.append({"type": "tool_result", "tool_use_id": call.id, "content": output, "is_error": is_error})
-            self.messages.append({"role": "user", "content": results})
+            self.messages += [item.model_dump(exclude_none=True) for item in response.output]
+            calls = [item for item in response.output if item.type == "function_call"]
+            if not calls:
+                turn.reply = "\n\n".join(part.text for part in parts).strip()
+                return
+            for call in calls:
+                arguments = parse_arguments(call.arguments)
+                output, is_error = self.toolbox.run(call.name, arguments)
+                turn.steps.append({"tool": call.name, "input": arguments, "output": output, "error": is_error})
+                output = f"Error: {output}" if is_error else output
+                self.messages.append({"type": "function_call_output", "call_id": call.call_id, "output": output})
         turn.status = "too_many_steps"
+
+
+def parse_arguments(text: str) -> dict:
+    """The tool arguments. Broken JSON is passed on as an argument no tool accepts, so the model gets an error back."""
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        return {"invalid_json": text}

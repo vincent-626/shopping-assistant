@@ -1,13 +1,19 @@
 """Product search as the assistant uses it: a query with optional filters in, product facts out."""
 
+import logging
 from dataclasses import dataclass
 
 import httpx
 
 from .client import SYSTEMS, URL, inputs
 
+log = logging.getLogger(__name__)
+
 FACTS = ["product_id", "title", "brand", "color"]
 DETAILS = [*FACTS, "bullets", "description"]
+
+
+UNAVAILABLE = "The product search is unavailable right now."
 
 
 class SearchError(Exception):
@@ -23,17 +29,22 @@ def has_words(text: str) -> bool:
 class Search:
     system: str = "hybrid"
     url: str = URL
-    timeout: float = 15.0
+    timeout: float = 10.0  # seconds. Vespa's own default of 0.5 is too short while its data is still on disk
 
     def _query(self, body: dict) -> list[dict]:
+        # By default Vespa answers with the matches it found so far when time runs out. That would look like
+        # "no products found", so ask for all or nothing.
+        body |= {"timeout": f"{self.timeout}s", "ranking.softtimeout.enable": False}
         try:
-            r = httpx.post(self.url, json=body, timeout=self.timeout)
+            r = httpx.post(self.url, json=body, timeout=self.timeout + 1)
             r.raise_for_status()
         except httpx.HTTPError as e:
-            raise SearchError(f"The product search is unavailable ({type(e).__name__}).") from e
+            log.error("search failed: %s", e)
+            raise SearchError(UNAVAILABLE) from e
         root = r.json()["root"]
-        if root.get("errors"):
-            raise SearchError("The product search returned an error.")
+        if root.get("errors") or not root.get("coverage", {}).get("full", True):
+            log.error("search failed: %s", root.get("errors") or root["coverage"])
+            raise SearchError(UNAVAILABLE)
         return [h["fields"] for h in root.get("children", [])]
 
     def search(self, query: str, brand: str | None = None, color: str | None = None, limit: int = 8) -> list[dict]:

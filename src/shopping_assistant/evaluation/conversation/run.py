@@ -3,7 +3,7 @@
     uv run python -m shopping_assistant.evaluation.conversation.run             # all cases, 3 trials each
     uv run python -m shopping_assistant.evaluation.conversation.run calibrate   # judge against ESCI labels
 
-Needs Vespa and a Claude API credential. Writes every transcript to data/conversation_eval/ for reading, and
+Needs Vespa and an OpenAI API key. Writes every transcript to data/conversation_eval/ for reading, and
 the summary to results/. Trials that broke for technical reasons go to errors.jsonl and are never scored.
 """
 
@@ -13,14 +13,14 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 
-import anthropic
 import numpy as np
+import openai
 
 from ...agent.assistant import Assistant, Turn
 from ...agent.tools import Toolbox
 from ...esci import catalogue, judgements
 from ...paths import RESULTS, ROOT
-from ...search.service import Search
+from ...search.service import UNAVAILABLE, Search, SearchError
 from .cases import Case, scripted, simulated
 from .models import GROUNDED, NoAnswer, judge, relevance, shopper_says
 
@@ -107,6 +107,8 @@ def found_exact(client, case: Case, turns: list[Turn]) -> bool | None:
 
 def trial(client, case: Case, system: str) -> dict:
     turns = talk(client, case, system)
+    if any(s["output"] == UNAVAILABLE for t in turns for s in t.steps):
+        raise SearchError(UNAVAILABLE)  # says nothing about the assistant
     checks: dict[str, bool | None] = dict(rule_checks(case, turns))
     reasons = {}
     criteria = {"grounded": GROUNDED} if turns[-1].products else {}
@@ -159,7 +161,7 @@ def run(client, cases: list[Case], system: str, trials: int, workers: int = 8) -
         row = {"case": case.id, "trial": number}
         try:
             return row | trial(client, case, system), None
-        except (anthropic.APIError, NoAnswer) as e:
+        except (openai.APIError, NoAnswer, SearchError) as e:
             return None, row | {"error": f"{type(e).__name__}: {e}"}
 
     with ThreadPoolExecutor(workers) as pool:
@@ -198,11 +200,11 @@ def calibrate(client, count: int = 200, workers: int = 8) -> dict:
 def main():
     parser = argparse.ArgumentParser(description="Test the assistant in conversations")
     parser.add_argument("mode", nargs="?", choices=("run", "calibrate"), default="run")
-    parser.add_argument("--search", default="hybrid", help="ranking profile the assistant uses")
+    parser.add_argument("--search", default="reranked", help="ranking profile the assistant uses")
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--simulated", type=int, default=30, help="number of simulated shoppers")
     args = parser.parse_args()
-    client = anthropic.Anthropic(max_retries=5)
+    client = openai.OpenAI(max_retries=5)
     if args.mode == "calibrate":
         name, result = "judge_calibration", calibrate(client)
     else:

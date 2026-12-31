@@ -77,7 +77,7 @@ class Store:
         return groups
 
     def suspicious(self) -> list[dict]:
-        """Turns worth reading: rated down, failed, or naming a product no tool returned."""
+        """Turns worth reading: rated down, failed, with a failed tool call, or naming a product no tool returned."""
         with self._db() as db:
             rows = db.execute(
                 """
@@ -87,6 +87,7 @@ class Store:
                 from turns t join conversations c on c.id = t.conversation
                 where down is not null or json_extract(t.trace, '$.status') <> 'ok'
                     or json_array_length(t.trace, '$.unknown_products') > 0
+                    or exists (select 1 from json_each(t.trace, '$.steps') where json_extract(value, '$.error'))
                 order by t.at
                 """
             ).fetchall()
@@ -98,6 +99,7 @@ class Store:
                     *(["rated down"] if r["down"] is not None else []),
                     *([trace["status"]] if trace["status"] != "ok" else []),
                     *(["unknown product"] if trace["unknown_products"] else []),
+                    *(["tool error"] if any(s["error"] for s in trace["steps"]) else []),
                 ]
                 messages = [
                     json.loads(x["trace"])["user"] for x in db.execute(before, (r["conversation"], r["number"]))

@@ -1,30 +1,42 @@
 """A model client that replays prepared responses, so the tests need no network."""
 
+import json
 from types import SimpleNamespace as NS
 
 
-def text(reply: str, stop: str = "end_turn"):
-    return NS(
-        model="fake",
-        stop_reason=stop,
-        usage=NS(input_tokens=10, output_tokens=5),
-        content=[NS(type="text", text=reply)],
-    )
+class Item(NS):
+    """One output item. Like the real ones, it can be turned into a dictionary for the history."""
+
+    def model_dump(self, **_):
+        return {k: v for k, v in vars(self).items() if k != "content"}
 
 
-def call(name: str, stop: str = "tool_use", **arguments):
-    block = NS(type="tool_use", id="call-1", name=name, input=arguments)
-    return NS(model="fake", stop_reason=stop, usage=NS(input_tokens=10, output_tokens=5), content=[block])
+def response(item: Item, status: str = "completed", reason: str | None = None):
+    usage = NS(input_tokens=10, output_tokens=5, input_tokens_details=NS(cached_tokens=0))
+    return NS(model="fake", status=status, incomplete_details=reason and NS(reason=reason), usage=usage, output=[item])
+
+
+def text(reply: str):
+    return response(Item(type="message", role="assistant", content=[NS(type="output_text", text=reply)]))
+
+
+def refusal():
+    return response(Item(type="message", role="assistant", content=[NS(type="refusal", refusal="No.")]))
+
+
+def call(name: str, stopped_by: str | None = None, **arguments):
+    item = Item(type="function_call", call_id="call-1", name=name, arguments=json.dumps(arguments))
+    return response(item, "incomplete" if stopped_by else "completed", stopped_by)
 
 
 class FakeClient:
     def __init__(self, *responses):
-        self.responses, self.requests = list(responses), []
-        self.beta = NS(messages=NS(create=self._create))
+        self.queue, self.requests = list(responses), []
+        self.responses = NS(create=self._create)
 
     def _create(self, **request):
-        self.requests.append(request | {"messages": list(request["messages"])})
-        response = self.responses.pop(0)
+        self.requests.append(request | {"input": list(request["input"])})
+        response = self.queue.pop(0)
         if isinstance(response, Exception):
             raise response
         return response

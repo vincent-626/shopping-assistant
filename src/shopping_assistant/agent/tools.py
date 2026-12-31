@@ -39,12 +39,12 @@ TOOLS = {"search_products": SearchProducts, "product_details": ProductDetails}
 
 
 def definitions() -> list[dict]:
-    """Tool definitions for the Messages API. `strict` makes the arguments always match the schema."""
+    """Tool definitions for the Responses API. `strict` makes the arguments always match the schema."""
     out = []
     for name, model in TOOLS.items():
         schema = model.model_json_schema()
         description = schema.pop("description")
-        out.append({"name": name, "description": description, "strict": True, "input_schema": schema})
+        out.append({"type": "function", "name": name, "description": description, "strict": True, "parameters": schema})
     return out
 
 

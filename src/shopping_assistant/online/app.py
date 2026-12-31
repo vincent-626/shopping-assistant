@@ -10,7 +10,7 @@ from collections import OrderedDict
 from pathlib import Path
 from typing import Literal
 
-import anthropic
+import openai
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
@@ -49,7 +49,7 @@ class Event(BaseModel):
     comment: str | None = Field(None, max_length=1000)
 
 
-def create_app(store: Store | None = None, make_client=anthropic.Anthropic) -> FastAPI:
+def create_app(store: Store | None = None, make_client=openai.OpenAI) -> FastAPI:
     app = FastAPI(title="Shopping assistant")
     store = store or Store()
     client = None
@@ -92,7 +92,7 @@ def create_app(store: Store | None = None, make_client=anthropic.Anthropic) -> F
             number = c.turns
             store.add_turn(cid, number, turn)
             c.turns += 1
-        except anthropic.APIError as e:
+        except openai.APIError as e:
             log.error("model call failed: %s (request %s)", type(e).__name__, getattr(e, "request_id", None))
             raise HTTPException(503, "The assistant is unavailable. Please try again in a moment.") from e
         finally:
