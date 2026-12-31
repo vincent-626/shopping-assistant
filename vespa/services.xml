@@ -4,6 +4,17 @@
     <search />
     <document-processing />
     <document-api />
+    <!-- Embeds queries. Product vectors are made offline by search_eval/embed.py with the same files. -->
+    <component id="arctic" type="hugging-face-embedder">
+      <transformer-model path="embedders/arctic-embed-xs/model.onnx" />
+      <tokenizer-model path="embedders/arctic-embed-xs/tokenizer.json" />
+      <max-tokens>128</max-tokens>
+      <pooling-strategy>cls</pooling-strategy>
+      <normalize>true</normalize>
+      <prepend>
+        <query>Represent this sentence for searching relevant passages: </query>
+      </prepend>
+    </component>
   </container>
   <content id="content" version="1.0">
     <min-redundancy>1</min-redundancy>

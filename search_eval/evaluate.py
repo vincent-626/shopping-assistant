@@ -1,4 +1,4 @@
-"""Tune field weights on `tune`, then report on `dev`. The official test split is not used here."""
+"""Tune the hybrid weight on `tune`, then compare systems on `dev`. The official test split is not used here."""
 
 import json
 from pathlib import Path
@@ -7,12 +7,11 @@ import numpy as np
 import polars as pl
 
 from . import engine
-from .data import FIELDS, judgements
+from .data import judgements
 from .metrics import RERANK, RETRIEVE, ci95, condensed, per_query
 
 OUT = Path(__file__).parent.parent / "results"
-TITLE_ONLY = {"title": 1.0, "description": 0.0, "bullets": 0.0, "brand": 0.0, "color": 0.0}
-GRID = [0.0, 0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1.0]
+GRID = [0.0, 0.0025, 0.005, 0.01, 0.015, 0.02, 0.03, 0.05, 0.1]
 
 
 def load(split: str):
@@ -24,30 +23,20 @@ def load(split: str):
     return queries, qrels
 
 
-def tune() -> dict[str, float]:
-    """Coordinate search on full-list nDCG, using per-field scores fetched once."""
+def tune() -> tuple[float, dict[float, float]]:
+    """Keyword weight with the best ranking of labelled products. Scores are fetched once."""
     queries, qrels = load("tune")
-    feats = engine.run(queries, TITLE_ONLY, {q: list(d) for q, d in qrels.items()}, features=True)
-    packed = {q: (list(d), np.array(list(d.values()))) for q, d in feats.items()}
-
-    def score(w):
-        v = np.array([w[f] for f in FIELDS])
-        run = {q: dict(zip(ids, (x @ v).tolist())) for q, (ids, x) in packed.items()}
-        return per_query({"ndcg": RERANK["ndcg"]}, qrels, run)["ndcg"].mean()
-
-    best, top = dict(TITLE_ONLY), score(TITLE_ONLY)
-    for _ in range(2):
-        for f in FIELDS[1:]:
-            for g in GRID:
-                s = score({**best, f: g})
-                if s > top:
-                    best, top = {**best, f: g}, s
-    return best
+    feats = engine.run(queries, "hybrid", {q: list(d) for q, d in qrels.items()}, features=True)
+    curve = {}
+    for w in GRID:
+        run = {q: {d: w * f["bm25(title)"] + f["cosine"] for d, f in docs.items()} for q, docs in feats.items()}
+        curve[w] = round(float(per_query(RERANK, qrels, run)["ndcg"].mean()), 4)
+    return max(curve, key=curve.get), curve
 
 
-def evaluate(weights: dict, queries: dict, qrels: dict) -> dict[str, np.ndarray]:
-    rerank = engine.run(queries, weights, {q: list(d) for q, d in qrels.items()})
-    found = engine.run(queries, weights)
+def evaluate(system: str, queries: dict, qrels: dict, **extra) -> dict[str, np.ndarray]:
+    rerank = engine.run(queries, system, {q: list(d) for q, d in qrels.items()}, **extra)
+    found = engine.run(queries, system, **extra)
     out = {f"rerank {k}": v for k, v in per_query(RERANK, qrels, rerank).items()}
     out |= {f"catalogue {k}": v for k, v in per_query(RETRIEVE, qrels, found).items()}
     short = per_query({"n": RETRIEVE["ndcg@10"]}, qrels, condensed(qrels, found))["n"]
@@ -59,17 +48,34 @@ def summary(values: dict[str, np.ndarray]) -> dict:
 
 
 def main():
-    weights = tune()
+    weight, curve = tune()
     queries, qrels = load("dev")
-    base, tuned = evaluate(TITLE_ONLY, queries, qrels), evaluate(weights, queries, qrels)
-    report = {
-        "split": "dev", "queries": len(queries), "tuned_weights": weights,
-        "title_only": summary(base), "all_fields": summary(tuned),
-        "difference": summary({k: tuned[k] - base[k] for k in base}),
-    }
+    sample = dict(list(queries.items())[:320])
+    report = {"split": "dev", "queries": len(queries), "hybrid_w_bm25": weight, "tuning_curve": curve, "systems": {}}
+    base = None
+    for system in engine.SYSTEMS:
+        extra = {"input.query(w_bm25)": weight} if system == "hybrid" else {}
+        scores = evaluate(system, queries, qrels, **extra)
+        base = base or scores
+        ms = engine.latencies(sample, system)
+        report["systems"][system] = {
+            "scores": summary(scores),
+            "minus_bm25": summary({k: scores[k] - base[k] for k in base}),
+            "latency_ms": {"p50": round(float(np.percentile(ms, 50)), 1), "p95": round(float(np.percentile(ms, 95)), 1)},
+        }
+    near = engine.run(sample, "semantic")
+    exact_yql = engine.NEAREST.replace("{", "{approximate:false, ", 1)
+    exact = engine.run(sample, "semantic", yql=f"select product_id from product where {exact_yql}")
+    report["vector_index_overlap@100"] = round(float(np.mean([len(near[q].keys() & exact[q].keys()) / 100 for q in sample])), 4)
+    report["note"] = "latency: one client, one node, everything on one 4-core machine"
     OUT.mkdir(exist_ok=True)
-    (OUT / "bm25_dev.json").write_text(json.dumps(report, indent=2) + "\n")
-    print(json.dumps(report, indent=1))
+    (OUT / "retrieval_dev.json").write_text(json.dumps(report, indent=2) + "\n")
+    for name, r in report["systems"].items():
+        print(name, r["latency_ms"])
+        for k, v in r["scores"].items():
+            d = r["minus_bm25"][k]
+            print(f"  {k:28} {v['mean']:.4f} {v['ci95']}   vs bm25 {d['mean']:+.4f} {d['ci95']}")
+    print(weight, curve, "index overlap", report["vector_index_overlap@100"])
 
 
 if __name__ == "__main__":

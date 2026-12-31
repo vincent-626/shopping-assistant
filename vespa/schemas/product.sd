@@ -28,6 +28,13 @@ schema product {
             indexing: index | summary
             index: enable-bm25
         }
+        # Title embedding, unit length. Fed as a partial update.
+        field embedding type tensor<bfloat16>(x[384]) {
+            indexing: attribute | index
+            attribute {
+                distance-metric: prenormalized-angular
+            }
+        }
     }
 
     fieldset default {
@@ -38,28 +45,47 @@ schema product {
         summary product_id {}
     }
 
-    # Field weights are query inputs, so tuning needs no redeploy.
+    # Title only: weighting in the other fields gave no clear gain (see README).
     rank-profile bm25 {
-        inputs {
-            query(w_title) double: 1.0
-            query(w_description) double: 0.0
-            query(w_bullets) double: 0.0
-            query(w_brand) double: 0.0
-            query(w_color) double: 0.0
-        }
         first-phase {
-            expression {
-                query(w_title) * bm25(title) +
-                query(w_description) * bm25(description) +
-                query(w_bullets) * bm25(bullets) +
-                query(w_brand) * bm25(brand) +
-                query(w_color) * bm25(color)
-            }
+            expression: bm25(title)
         }
     }
 
-    # Same scores, plus the per-field values used for tuning.
-    rank-profile bm25_features inherits bm25 {
-        match-features: bm25(title) bm25(description) bm25(bullets) bm25(brand) bm25(color)
+    rank-profile semantic {
+        inputs {
+            query(e) tensor<float>(x[384])
+        }
+        # Dot product of unit vectors. Unlike closeness(), it is also exact for
+        # products that only the keyword part of the query found.
+        function cosine() {
+            expression: sum(query(e) * attribute(embedding))
+        }
+        first-phase {
+            expression: cosine
+        }
+    }
+
+    # Weighted sum. The keyword weight is tuned on the tune split.
+    rank-profile hybrid inherits semantic {
+        inputs {
+            query(w_bm25) double: 0.01
+        }
+        first-phase {
+            expression: query(w_bm25) * bm25(title) + cosine
+        }
+        match-features: bm25(title) cosine
+    }
+
+    # Reciprocal rank fusion over the union of both result lists. Needs no tuning.
+    rank-profile hybrid_rrf inherits hybrid {
+        function keyword() {
+            expression: bm25(title)
+        }
+        match-features: keyword cosine
+        global-phase {
+            expression: reciprocal_rank_fusion(keyword, cosine)
+            rerank-count: 1000
+        }
     }
 }

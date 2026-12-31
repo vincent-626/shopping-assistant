@@ -3,6 +3,7 @@ import math
 import numpy as np
 
 from search_eval.data import clean, judgements, split_of
+from search_eval.embed import bfloat16_hex
 from search_eval.metrics import RERANK, RETRIEVE, ci95, condensed, per_query
 
 
@@ -51,3 +52,10 @@ def test_splits_share_no_queries():
     ids = {s: set(judgements(s)["query_id"]) for s in ("train", "tune", "dev", "test")}
     assert len(set().union(*ids.values())) == sum(map(len, ids.values())) == 29844
     assert len(ids["test"]) == 8956
+
+
+def test_bfloat16_hex_round_trips_within_precision():
+    v = np.array([1.0, -0.5, 0.123456, -3.1e-3], np.float32)
+    words = np.frombuffer(bytes.fromhex(bfloat16_hex(v)), ">u2").astype(np.uint32) << 16
+    assert bfloat16_hex(v).startswith("3f80bf00")
+    assert np.allclose(words.astype(np.uint32).view(np.float32), v, rtol=1 / 256)

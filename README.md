@@ -1,6 +1,7 @@
 # Shopping assistant
 
-Step 1 of the build: a measured keyword-search baseline on Amazon's ESCI data, running on Vespa.
+Search on Amazon's ESCI data, running on Vespa. The keyword (BM25) baseline is measured in `results/bm25_dev.json`.
+Embedding and hybrid search are written but **not evaluated yet**.
 The architecture diagram is in `docs/index.html`.
 
 ## Run it
@@ -11,9 +12,9 @@ Download `shopping_queries_dataset_{examples,products}.parquet` from
 
     uv sync
     uv run python -m search_eval.data      # write the feed file
-    ./run_vespa.sh                         # start, deploy, index 1.2M products (about 8 min on 4 cores)
+    ./run_vespa.sh                         # start, index 1.2M products, embed titles (about 1 hour on 4 cores)
     uv run pytest
-    uv run python -m search_eval.evaluate  # about 1 min, writes results/bm25_dev.json
+    uv run python -m search_eval.evaluate  # compares keyword, semantic and hybrid search on dev
 
 ## How search is evaluated
 

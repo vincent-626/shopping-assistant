@@ -1,26 +1,34 @@
 """Queries to Vespa."""
 
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import httpx
 
-from .data import FIELDS
-
 URL = "http://localhost:8080/search/"
 HITS = 100
 # text() treats the query as plain words, so "-" or quotes in it are not operators.
-TERMS = "default contains ({{{hint}}}text(@q))"
-RETRIEVE = "select product_id from product where " + TERMS.format(hint=f"targetHits:{HITS}")
+KEYWORD = f"default contains ({{targetHits:{HITS}}}text(@q))"
+NEAREST = f"({{targetHits:{HITS}}}nearestNeighbor(embedding, e))"
+# rank profile -> how it finds products in the catalogue
+SYSTEMS = {
+    "bm25": KEYWORD,
+    "semantic": NEAREST,
+    "hybrid": f"{KEYWORD} or {NEAREST}",
+    "hybrid_rrf": f"{KEYWORD} or {NEAREST}",
+}
 # rank() matches by the first argument only, so candidates with no matching word are kept.
-RERANK = "select product_id from product where rank(product_id in (@ids), " + TERMS.format(hint='grammar:"any"') + ")"
+RERANK = 'rank(product_id in (@ids), default contains ({grammar:"any"}text(@q)))'
 
 
-def _search(client: httpx.Client, yql: str, query: str, weights: dict, profile: str, **extra) -> list[dict]:
+def _search(client: httpx.Client, where: str, query: str, system: str, **extra) -> list[dict]:
     body = {
-        "yql": yql, "q": query, "language": "en", "hits": HITS, "timeout": "10s",
-        "ranking.profile": profile, "presentation.summary": "ids",
-        **{f"input.query(w_{k})": v for k, v in weights.items()}, **extra,
+        "yql": f"select product_id from product where {where}",
+        "q": query, "language": "en", "hits": HITS, "timeout": "10s",
+        "ranking.profile": system, "presentation.summary": "ids", **extra,
     }
+    if system != "bm25":
+        body["input.query(e)"] = "embed(arctic, @q)"
     r = client.post(URL, json=body)
     r.raise_for_status()
     root = r.json()["root"]
@@ -30,21 +38,33 @@ def _search(client: httpx.Client, yql: str, query: str, weights: dict, profile: 
     return root.get("children", [])
 
 
-def run(queries: dict[str, str], weights: dict, candidates: dict[str, list[str]] | None = None, features=False) -> dict:
-    """query_id -> {product_id: score}; with features=True, the score is the per-field BM25 list."""
-    profile = "bm25_features" if features else "bm25"
+def run(queries: dict[str, str], system: str, candidates: dict[str, list[str]] | None = None, features=False, **extra) -> dict:
+    """query_id -> {product_id: score}, or {product_id: match features} with features=True.
+
+    Searches the whole catalogue, or only orders the given candidates.
+    """
 
     def one(item):
         qid, text = item
         if candidates is None:
-            hits = _search(client, RETRIEVE, text, weights, profile)
+            hits = _search(client, SYSTEMS[system], text, system, **extra)
         else:
-            hits = _search(client, RERANK, text, weights, profile, ids=",".join(candidates[qid]))
+            hits = _search(client, RERANK, text, system, ids=",".join(candidates[qid]), **extra)
             if len(hits) != len(candidates[qid]):
                 raise RuntimeError(f"query {qid}: {len(hits)} of {len(candidates[qid])} candidates came back")
-        if features:
-            return qid, {h["fields"]["product_id"]: [h["fields"]["matchfeatures"][f"bm25({f})"] for f in FIELDS] for h in hits}
-        return qid, {h["fields"]["product_id"]: h["relevance"] for h in hits}
+        return qid, {h["fields"]["product_id"]: h["fields"]["matchfeatures"] if features else h["relevance"] for h in hits}
 
     with httpx.Client(timeout=30) as client, ThreadPoolExecutor(8) as pool:
         return dict(pool.map(one, queries.items()))
+
+
+def latencies(queries: dict[str, str], system: str) -> list[float]:
+    """Milliseconds per query, one at a time, after a short warm-up."""
+    out = []
+    with httpx.Client(timeout=30) as client:
+        for i, text in enumerate(queries.values()):
+            start = time.perf_counter()
+            _search(client, SYSTEMS[system], text, system)
+            if i >= 20:
+                out.append((time.perf_counter() - start) * 1000)
+    return out
