@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<services version="1.0">
+  <container id="default" version="1.0">
+    <search />
+    <document-processing />
+    <document-api />
+  </container>
+  <content id="content" version="1.0">
+    <min-redundancy>1</min-redundancy>
+    <documents>
+      <document type="product" mode="index" />
+    </documents>
+    <tuning>
+      <!-- Local development only. Cloud containers can report a bigger disk than they may use,
+           so Vespa's default 80% limit blocks writes too early. Use the default in production. -->
+      <resource-limits>
+        <disk>0.92</disk>
+      </resource-limits>
+    </tuning>
+  </content>
+</services>

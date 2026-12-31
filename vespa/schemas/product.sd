@@ -1,0 +1,65 @@
+schema product {
+    document product {
+        field language type string {
+            indexing: "en" | set_language
+        }
+        field product_id type string {
+            indexing: attribute | summary
+            match: word
+            attribute: fast-search
+        }
+        field title type string {
+            indexing: index | summary
+            index: enable-bm25
+        }
+        field description type string {
+            indexing: index | summary
+            index: enable-bm25
+        }
+        field bullets type string {
+            indexing: index | summary
+            index: enable-bm25
+        }
+        field brand type string {
+            indexing: index | summary
+            index: enable-bm25
+        }
+        field color type string {
+            indexing: index | summary
+            index: enable-bm25
+        }
+    }
+
+    fieldset default {
+        fields: title, description, bullets, brand, color
+    }
+
+    document-summary ids {
+        summary product_id {}
+    }
+
+    # Field weights are query inputs, so tuning needs no redeploy.
+    rank-profile bm25 {
+        inputs {
+            query(w_title) double: 1.0
+            query(w_description) double: 0.0
+            query(w_bullets) double: 0.0
+            query(w_brand) double: 0.0
+            query(w_color) double: 0.0
+        }
+        first-phase {
+            expression {
+                query(w_title) * bm25(title) +
+                query(w_description) * bm25(description) +
+                query(w_bullets) * bm25(bullets) +
+                query(w_brand) * bm25(brand) +
+                query(w_color) * bm25(color)
+            }
+        }
+    }
+
+    # Same scores, plus the per-field values used for tuning.
+    rank-profile bm25_features inherits bm25 {
+        match-features: bm25(title) bm25(description) bm25(bullets) bm25(brand) bm25(color)
+    }
+}
