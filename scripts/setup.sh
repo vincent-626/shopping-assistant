@@ -21,7 +21,8 @@ feed() { docker exec -i "$CONTAINER" vespa feed -t http://localhost:8080 -; }
 echo "== Data and model"
 fetch "$ESCI/shopping_queries_dataset_examples.parquet" data/raw/examples.parquet
 fetch "$ESCI/shopping_queries_dataset_products.parquet" data/raw/products.parquet
-sha256sum -c scripts/esci.sha256
+if command -v sha256sum >/dev/null; then sha256sum -c scripts/esci.sha256
+else shasum -a 256 -c scripts/esci.sha256; fi  # older macOS has no sha256sum
 fetch "$MODEL/tokenizer.json" vespa/embedders/arctic-embed-xs/tokenizer.json
 fetch "$MODEL/onnx/model_quantized.onnx" vespa/embedders/arctic-embed-xs/model.onnx
 
