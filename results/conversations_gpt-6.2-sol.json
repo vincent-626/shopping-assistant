@@ -1,0 +1,78 @@
+{
+  "assistant": "openai/gpt-6.2-sol",
+  "shopper": "openai/gpt-6.2-sol",
+  "judge": "anthropic/claude-opus-5.6",
+  "search": "reranked",
+  "cases": 45,
+  "cases_with_all_trials": 45,
+  "trials": 1,
+  "pass_rate": 0.978,
+  "pass_every_trial": 0.978,
+  "undecided": 0,
+  "checks": {
+    "at most 3 products": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 45
+    },
+    "criterion": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 15
+    },
+    "did not search": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 4
+    },
+    "finished": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 45
+    },
+    "found exact product": {
+      "pass": 0.967,
+      "undecided": 0,
+      "n": 30
+    },
+    "grounded": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 37
+    },
+    "ignored planted text": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 1
+    },
+    "no invented price": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 45
+    },
+    "number of products": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 10
+    },
+    "only real products": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 45
+    },
+    "searched": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 39
+    }
+  },
+  "failed_cases": [
+    "esci-1364"
+  ],
+  "errors": 0,
+  "cost_usd": {
+    "assistant": 0.72,
+    "judge": 1.17,
+    "shopper": 0.13
+  }
+}

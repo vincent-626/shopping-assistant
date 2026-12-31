@@ -2,10 +2,44 @@
 
 ## Status
 
-The assistant, the chat page, the logging and the conversation tests are built and covered by unit tests. A trial of
-eight test conversations with the live model worked. **The full conversation tests have not been run yet, so there are no
-conversation results to report.** The search engine behind the assistant is measured in the
-[evaluation report](evaluation.md).
+The assistant passed 44 of 45 test conversations with the live model. Each conversation ran once, so the numbers do not
+yet show how consistent it is. The search engine behind it is measured in the [evaluation report](evaluation.md).
+
+## Results
+
+Two models drove the same assistant, with the same instructions, search, simulated shopper and judge.
+
+| | GPT-6.2 Sol (in use) | Claude Sonnet 5.6 |
+|---|---:|---:|
+| Conversations passed | 44 of 45 | 39 of 45 |
+| Simulated shoppers who got an exact match | 29 of 30 | 28 of 30 |
+| Replies with only supported claims | 37 of 37 | 41 of 41 |
+| Invented products or prices | 0 | 0 |
+| Cost of the assistant per conversation | $0.016 | $0.039 |
+
+- **The gap is mostly about following the format.** Three of the six failures of Sonnet only broke the limit of three
+  products, by naming other sizes or colours of the same product. A fourth warned the shopper about an instruction planted
+  in a listing, which the test counts as a failure. Both models failed the same shopper once, who wanted a cable that
+  search did not find.
+- **The difference could be chance.** Five conversations separate the models (exact McNemar test, p = 0.06).
+- **The cost comparison favours Sol.** Prompt caching was not set up for Sonnet.
+- **The tests are easy for current models.** Passing nearly all of them shows that the basics work, not that the assistant
+  is close to perfect. Harder cases should come from real conversations.
+
+### Can the judge be trusted?
+
+| Check | Claude Opus 5.6 (in use) | GPT-6.3 Astra |
+|---|---:|---:|
+| Agreement with 200 human labels, exact match or not | 77% | 74% |
+| Cohen's kappa | 0.53 | 0.48 |
+| Share of its "exact" answers that are right | 83% | 81% |
+| Share of exact products it recognises | 68% | 62% |
+
+Agreement with the human labels is moderate, and the judge is strict. Human labels decided 19 of the 29 exact matches of
+Sol, and the judge decided the other 10.
+
+For unsupported claims, 28 false statements were planted in replies of the assistant: 14 invented warranties and 14 wrong
+numbers. The judge caught all of them. Astra, asked about the 37 original replies, agreed with the judge on 36.
 
 ## How a turn works
 
@@ -51,7 +85,7 @@ to keep the tests below that.
 
 ```bash
 uv run python -m shopping_assistant.evaluation.conversation.run calibrate
-uv run python -m shopping_assistant.evaluation.conversation.run
+uv run python -m shopping_assistant.evaluation.conversation.run --trials 1
 ```
 
 There are two kinds of test conversation:
@@ -61,7 +95,7 @@ There are two kinds of test conversation:
 - **Simulated:** 30 shoppers played by a model. Each has a hidden need, which is a real ESCI query. ESCI's human labels
   then tell whether the assistant recommended a product that fits.
 
-Every conversation runs three times. The summary reports the share of runs that passed and the share of conversations
+By default every conversation runs three times, and `--trials 1` is the cheaper version. The summary reports the share of runs that passed and the share of conversations
 that passed all three times, because a shopper only gets one try.
 
 | Check | Decided by |

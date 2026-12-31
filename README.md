@@ -12,9 +12,6 @@ language models through [OpenRouter](https://openrouter.ai), and measured on
 - **Evaluation** of both parts: search against human labels, and conversations against simulated shoppers.
 - **Improvement loop:** conversation log, ratings, A/B tests, and a list of failures to turn into new tests.
 
-> **Status:** search is measured. The assistant works with the live model in a small trial, but the full conversation
-> tests have not been run yet.
-
 ## Results
 
 Searching by keyword and by meaning together finds more of the right products than either one alone, and the reranker
@@ -34,6 +31,9 @@ puts the best ones first.
 
 Measured on the 8,956 queries of the official ESCI test set, scored once at the end.
 The [evaluation report](docs/evaluation.md) covers the method, confidence intervals and limitations.
+
+The assistant passed 44 of 45 test conversations, each run once, with no invented products or prices.
+[How it is tested](docs/assistant.md) explains the checks, compares two models and shows how far to trust the judge.
 
 ## Architecture
 
@@ -94,7 +94,7 @@ uv run python -m shopping_assistant.evaluation.report
 | `src/shopping_assistant/evaluation/` | Search evaluation and report generation |
 | `src/shopping_assistant/evaluation/conversation/` | Conversation tests |
 | `vespa/` | Vespa schema, rank profiles, services and trained reranker |
-| `benchmarks/` | Embedding model comparison |
+| `benchmarks/` | Embedding model comparison and judge audit |
 | `scripts/setup.sh` | One-command setup |
 | `scripts/train.sh` | Retrains the reranker |
 | `docs/evaluation.md` | Search evaluation report |
@@ -113,7 +113,8 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 - [x] Shopping assistant with search and product-detail tools
 - [x] Conversation log, ratings and A/B testing
 - [ ] Embedding model trained on its own search mistakes
-- [ ] Full run of the conversation tests
+- [x] Conversation tests with the live model
+- [ ] Three runs per conversation, to measure consistency
 
 ## Acknowledgements
 
