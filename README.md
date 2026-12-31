@@ -92,3 +92,7 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 
 - [Shopping Queries Dataset](https://github.com/amazon-science/esci-data) by Reddy et al. (2022), Apache 2.0
 - [snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) embedding model
+
+## License
+
+The code is released under the [MIT License](LICENSE). The dataset and the embedding model keep their own licenses.
