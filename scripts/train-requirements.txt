@@ -1,0 +1,9 @@
+# Versions that trained the reranker. Separate from the project, because transformers does not support tokenizers 1.0.
+ir-measures==0.4.3
+numpy==2.6.0
+onnx==1.24.0
+onnxruntime==1.32.0
+polars==2.2.0
+tokenizers==0.23.3
+torch==2.16.0
+transformers==5.27.1

@@ -1,4 +1,4 @@
-"""Turn results/retrieval_dev.json into the chart and tables used in the docs.
+"""Turn the results files into the chart and tables used in the docs.
 
 python -m shopping_assistant.evaluation.report
 """
@@ -13,6 +13,7 @@ NAMES = {
     "semantic": "Semantic (embeddings)",
     "hybrid": "Hybrid, weighted sum",
     "hybrid_rrf": "Hybrid, rank fusion",
+    "reranked": "Hybrid + reranker",
 }
 COLUMNS = {
     "catalogue recall@100": "Recall@100",
@@ -54,13 +55,14 @@ def differences_table(report: dict) -> str:
 
 def chart(report: dict) -> str:
     """Two panels of means with 95% intervals. The dashed line marks the keyword baseline."""
-    left, width, gap, top, row = 170, 290, 40, 84, 38
+    left, width, gap, top, row = 180, 285, 40, 84, 38
     bottom = top + row * len(NAMES)
     out = [
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 {bottom + 48}" role="img" aria-labelledby="t">',
-        '<title id="t">Recall@100 and nDCG@10 for four search systems, with 95% intervals</title>',
+        '<title id="t">Recall@100 and nDCG@10 for each search system, with 95% intervals</title>',
         '<style>text{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif;font-size:13px;fill:#191919}'
-        ".h{font-size:16px;font-weight:600}.m{fill:#666}.e{text-anchor:end}.c{text-anchor:middle}</style>",
+        ".h{font-size:16px;font-weight:600}.m{fill:#666}.e{text-anchor:end}.c{text-anchor:middle}"
+        ".v{text-anchor:middle;paint-order:stroke;stroke:#fff;stroke-width:4px}</style>",
         f'<rect width="820" height="{bottom + 48}" fill="#fff"/>',
     ]
     for i, name in enumerate(NAMES.values()):
@@ -90,23 +92,29 @@ def chart(report: dict) -> str:
             out.append(
                 f'<circle cx="{x(s["mean"]):.1f}" cy="{y}" r="6" fill="#257de0" stroke="#fff" stroke-width="2"/>'
             )
-            out.append(f'<text class="c" x="{x(s["mean"]):.1f}" y="{y - 10}">{s["mean"]:.3f}</text>')
+            out.append(f'<text class="v" x="{x(s["mean"]):.1f}" y="{y - 10}">{s["mean"]:.3f}</text>')
     return "\n".join([*out, "</svg>", ""])
 
 
-def fill(text: str, report: dict) -> str:
+def load() -> tuple[dict, dict]:
+    """The development and the official test results."""
+    return tuple(json.loads((RESULTS / f"retrieval_{split}.json").read_text()) for split in ("dev", "test"))
+
+
+def fill(text: str, dev: dict, test: dict) -> str:
     """Replace the generated blocks, marked with HTML comments, in a Markdown file."""
-    for name, table in (("results", results_table), ("differences", differences_table)):
-        block = f"<!-- {name}:start -->\n{table(report)}\n<!-- {name}:end -->"
+    tables = {"results": results_table(dev), "differences": differences_table(dev), "test": results_table(test)}
+    for name, table in tables.items():
+        block = f"<!-- {name}:start -->\n{table}\n<!-- {name}:end -->"
         text = re.sub(rf"<!-- {name}:start -->.*?<!-- {name}:end -->", lambda _, b=block: b, text, flags=re.S)
     return text
 
 
 def main():
-    report = json.loads((RESULTS / "retrieval_dev.json").read_text())
-    (IMAGES / "retrieval.svg").write_text(chart(report))
+    dev, test = load()
+    (IMAGES / "retrieval.svg").write_text(chart(test))
     for doc in DOCS:
-        doc.write_text(fill(doc.read_text(), report))
+        doc.write_text(fill(doc.read_text(), dev, test))
 
 
 if __name__ == "__main__":

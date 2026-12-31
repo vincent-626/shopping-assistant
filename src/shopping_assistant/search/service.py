@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from .client import SYSTEMS, URL
+from .client import SYSTEMS, URL, inputs
 
 FACTS = ["product_id", "title", "brand", "color"]
 DETAILS = [*FACTS, "bullets", "description"]
@@ -12,6 +12,11 @@ DETAILS = [*FACTS, "bullets", "description"]
 
 class SearchError(Exception):
     """Search failed. The message is safe to show to the model."""
+
+
+def has_words(text: str) -> bool:
+    """Vespa rejects a query without any letter or digit."""
+    return any(c.isalnum() for c in text)
 
 
 @dataclass
@@ -33,17 +38,19 @@ class Search:
 
     def search(self, query: str, brand: str | None = None, color: str | None = None, limit: int = 8) -> list[dict]:
         """Best products for a query. Filters keep products whose brand or colour field contains all the words."""
+        if not has_words(query):
+            raise SearchError("The search query needs at least one word.")
         where = f"({SYSTEMS[self.system]})"
         body = {
             "q": query,
             "language": "en",
             "hits": limit,
             "ranking.profile": self.system,
-            "input.query(e)": "embed(arctic, @q)",
+            **inputs(self.system),
         }
         for field, value in (("brand", brand), ("color", color)):
-            if value and value.strip():
-                where += f' and {field} contains ({{grammar:"all"}}text(@{field}))'
+            if value and has_words(value):
+                where += f' and {field} contains ({{grammar.syntax:"none", grammar.composite:"and"}}text(@{field}))'
                 body[field] = value
         body["yql"] = f"select {', '.join(FACTS)} from product where {where}"
         return [{k: h[k] for k in FACTS if h.get(k)} for h in self._query(body)]

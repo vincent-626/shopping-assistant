@@ -2,28 +2,37 @@
 
 [![CI](https://github.com/vincent-626/esci-shopping-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/vincent-626/esci-shopping-assistant/actions/workflows/ci.yml)
 
-Product search for a conversational shopping assistant, built on [Vespa](https://vespa.ai) and measured on
+A conversational shopping assistant with its own product search, built on [Vespa](https://vespa.ai) and
+[Claude](https://platform.claude.com/docs), and measured on
 [Amazon's Shopping Queries Dataset (ESCI)](https://github.com/amazon-science/esci-data).
 
-The search engine covers 1,215,854 US products and combines keyword and embedding search.
-The reranker and the shopping agent are planned.
+- **Search** over 1,215,854 US products: keywords and embeddings find candidates, and a reranker
+  trained on ESCI orders them. Everything runs on a CPU.
+- **Assistant** that asks, searches and compares in a chat, and only recommends products the search returned.
+- **Evaluation** of both parts: search against human labels, and conversations against simulated shoppers.
+- **Improvement loop:** conversation log, ratings, A/B tests, and a list of failures to turn into new tests.
+
+> **Status:** search is measured. The assistant is covered by unit tests, but its conversation tests have not been
+> run against the live model yet.
 
 ## Results
 
-Combining both kinds of search finds more of the right products than either one alone.
+Searching by keyword and by meaning together finds more of the right products than either one alone, and the reranker
+puts the best ones first.
 
-![Recall@100 and nDCG@10 for four search systems](docs/images/retrieval.svg)
+![Recall@100 and nDCG@10 for each search system](docs/images/retrieval.svg)
 
-<!-- results:start -->
+<!-- test:start -->
 | System | Recall@100 | nDCG@10 | Judged@10 | nDCG, labelled products | Latency p50 / p95 |
 |---|---:|---:|---:|---:|---:|
-| Keyword (BM25) | 0.466 | 0.261 | 0.278 | 0.820 | 6 / 10 ms |
-| Semantic (embeddings) | 0.497 | 0.277 | 0.280 | 0.834 | 10 / 12 ms |
-| Hybrid, weighted sum | 0.536 | 0.300 | 0.306 | 0.834 | 15 / 31 ms |
-| Hybrid, rank fusion | 0.543 | 0.288 | 0.297 | 0.830 | 18 / 33 ms |
-<!-- results:end -->
+| Keyword (BM25) | 0.473 | 0.257 | 0.269 | 0.824 | 5 / 7 ms |
+| Semantic (embeddings) | 0.489 | 0.261 | 0.266 | 0.833 | 10 / 11 ms |
+| Hybrid, weighted sum | 0.531 | 0.287 | 0.293 | 0.835 | 13 / 19 ms |
+| Hybrid, rank fusion | 0.538 | 0.279 | 0.287 | 0.832 | 14 / 21 ms |
+| Hybrid + reranker | 0.531 | 0.312 | 0.295 | 0.859 | 96 / 120 ms |
+<!-- test:end -->
 
-Measured on 2,122 development queries. The official test set has not been used.
+Measured on the 8,956 queries of the official ESCI test set, scored once at the end.
 The [evaluation report](docs/evaluation.md) covers the method, confidence intervals and limitations.
 
 ## Architecture
@@ -41,14 +50,25 @@ You need Docker, [uv](https://docs.astral.sh/uv/), about 30 GB of free disk and 
 The script downloads the data and the embedding model, starts Vespa, and indexes the catalogue.
 On 4 CPU cores this takes about an hour, mostly spent computing embeddings.
 
-Then try a search:
+To chat with the assistant, sign in to the Claude API and open <http://localhost:8000>. Each message costs money.
+
+```bash
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+uv run uvicorn shopping_assistant.online.app:app
+```
+
+The assistant uses Claude Opus 5.6, which requires 30-day data retention. If a safety filter declines a harmless
+request, another Claude model answers it.
+
+Search also works without the assistant:
 
 ```bash
 curl -s localhost:8080/search/ -H 'Content-Type: application/json' -d '{
   "yql": "select product_id, title from product where default contains ({targetHits:100}text(@q)) or ({targetHits:100}nearestNeighbor(embedding, e))",
   "q": "running shoes for flat feet",
   "input.query(e)": "embed(arctic, @q)",
-  "ranking.profile": "hybrid",
+  "input.query(q_tokens)": "embed(tokenizer, @q)",
+  "ranking.profile": "reranked",
   "hits": 5
 }'
 ```
@@ -66,12 +86,18 @@ uv run python -m shopping_assistant.evaluation.report
 |---|---|
 | `src/shopping_assistant/esci.py` | Dataset loading, cleaning and splits |
 | `src/shopping_assistant/indexing/` | Product feed, embeddings and index check |
-| `src/shopping_assistant/search/` | Search client |
-| `src/shopping_assistant/evaluation/` | Metrics, evaluation run and report generation |
-| `vespa/` | Vespa schema, rank profiles and services |
+| `src/shopping_assistant/search/` | Search for the evaluation and for the assistant |
+| `src/shopping_assistant/training/` | Training of the reranker, and the embedding experiment |
+| `src/shopping_assistant/agent/` | The assistant and its tools |
+| `src/shopping_assistant/online/` | Chat page and API, conversation log, A/B tests |
+| `src/shopping_assistant/evaluation/` | Search evaluation and report generation |
+| `src/shopping_assistant/evaluation/conversation/` | Conversation tests |
+| `vespa/` | Vespa schema, rank profiles, services and trained reranker |
 | `benchmarks/` | Embedding model comparison |
 | `scripts/setup.sh` | One-command setup |
-| `docs/evaluation.md` | Evaluation report |
+| `scripts/train.sh` | Retrains the reranker |
+| `docs/evaluation.md` | Search evaluation report |
+| `docs/assistant.md` | How the assistant works and is tested |
 
 ## Development
 
@@ -81,18 +107,22 @@ uv run ruff check . && uv run ruff format --check . && uv run pytest
 
 ## Roadmap
 
-- [x] Keyword search baseline
-- [x] Embedding and hybrid search
-- [ ] Reranker fine-tuned on ESCI labels
-- [ ] Shopping agent with search and product-detail tools
-- [ ] Conversation evaluation with simulated shoppers
-- [ ] Trace logging and A/B testing
+- [x] Keyword, embedding and hybrid search
+- [x] Reranker trained on ESCI labels
+- [x] Shopping assistant with search and product-detail tools
+- [x] Conversation log, ratings and A/B testing
+- [ ] Embedding model trained on its own search mistakes
+- [ ] First live run of the conversation tests
 
 ## Acknowledgements
 
 - [Shopping Queries Dataset](https://github.com/amazon-science/esci-data) by Reddy et al. (2022), Apache 2.0
-- [snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) embedding model
+- [snowflake-arctic-embed-xs](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) embedding model by Snowflake,
+  Apache 2.0
+- [ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) cross-encoder by
+  Sentence Transformers, fine-tuned here, Apache 2.0
 
 ## License
 
-The code is released under the [MIT License](LICENSE). The dataset and the embedding model keep their own licenses.
+The code is released under the [MIT License](LICENSE). The dataset and both models are under Apache 2.0,
+including the fine-tuned reranker in `vespa/rerankers/`.

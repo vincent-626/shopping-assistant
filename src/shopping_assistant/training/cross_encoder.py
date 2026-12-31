@@ -4,7 +4,7 @@ Each step takes a few queries with up to 16 labelled products each. The loss is 
 products of one query, with the ESCI gains as targets, so the model learns the order within a query.
 Training runs on CPU and resumes from the last checkpoint.
 
-    uv run --group train python -m shopping_assistant.training.cross_encoder
+    ./scripts/train.sh
 """
 
 import random

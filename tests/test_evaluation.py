@@ -1,4 +1,3 @@
-import json
 import math
 
 import numpy as np
@@ -6,9 +5,9 @@ import pytest
 
 from shopping_assistant.esci import clean, judgements, split_of
 from shopping_assistant.evaluation.metrics import RERANK, RETRIEVE, ci95, condensed, per_query
-from shopping_assistant.evaluation.report import DOCS, chart, fill
+from shopping_assistant.evaluation.report import DOCS, chart, fill, load
 from shopping_assistant.indexing.embeddings import bfloat16_hex
-from shopping_assistant.paths import IMAGES, RAW, RESULTS
+from shopping_assistant.paths import IMAGES, RAW
 
 
 def test_ndcg_matches_hand_calculation_with_paper_gains():
@@ -67,7 +66,7 @@ def test_bfloat16_hex_round_trips_within_precision():
 
 
 def test_docs_match_the_results_file():
-    report = json.loads((RESULTS / "retrieval_dev.json").read_text())
-    assert (IMAGES / "retrieval.svg").read_text() == chart(report)
+    dev, test = load()
+    assert (IMAGES / "retrieval.svg").read_text() == chart(test)
     for doc in DOCS:
-        assert doc.read_text() == fill(doc.read_text(), report)
+        assert doc.read_text() == fill(doc.read_text(), dev, test)

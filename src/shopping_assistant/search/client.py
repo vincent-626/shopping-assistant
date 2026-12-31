@@ -18,9 +18,17 @@ SYSTEMS = {
     "semantic": NEAREST,
     "hybrid": f"{KEYWORD} or {NEAREST}",
     "hybrid_rrf": f"{KEYWORD} or {NEAREST}",
+    "reranked": f"{KEYWORD} or {NEAREST}",
 }
 # rank() matches by the first argument only, so candidates with no matching word are kept.
-RERANK = 'rank(product_id in (@ids), default contains ({grammar:"any"}text(@q)))'
+# Without `syntax: none`, a "*" or "-" in the query is read as an operator and can make the search fail.
+RERANK = 'rank(product_id in (@ids), default contains ({grammar.syntax:"none", grammar.composite:"or"}text(@q)))'
+
+
+def inputs(system: str) -> dict[str, str]:
+    """Query inputs of a rank profile. Vespa computes them from the query text."""
+    out = {} if system == "bm25" else {"input.query(e)": "embed(arctic, @q)"}
+    return out | ({"input.query(q_tokens)": "embed(tokenizer, @q)"} if system == "reranked" else {})
 
 
 def _search(client: httpx.Client, where: str, query: str, system: str, **extra) -> list[dict]:
@@ -32,10 +40,9 @@ def _search(client: httpx.Client, where: str, query: str, system: str, **extra) 
         "timeout": "10s",
         "ranking.profile": system,
         "presentation.summary": "ids",
+        **inputs(system),
         **extra,
     }
-    if system != "bm25":
-        body["input.query(e)"] = "embed(arctic, @q)"
     r = client.post(URL, json=body)
     r.raise_for_status()
     root = r.json()["root"]
@@ -58,7 +65,8 @@ def run(
         if candidates is None:
             hits = _search(client, SYSTEMS[system], text, system, **extra)
         else:
-            hits = _search(client, RERANK, text, system, ids=",".join(candidates[qid]), **extra)
+            ids = candidates[qid]
+            hits = _search(client, RERANK, text, system, ids=",".join(ids), hits=len(ids), **extra)
             if len(hits) != len(candidates[qid]):
                 raise RuntimeError(f"query {qid}: {len(hits)} of {len(candidates[qid])} candidates came back")
         return qid, {

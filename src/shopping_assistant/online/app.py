@@ -23,7 +23,7 @@ from .store import Store
 
 log = logging.getLogger("uvicorn.error")
 PAGE = Path(__file__).with_name("chat.html")
-EXPERIMENT = Experiment("fusion-1", (Variant("control", "hybrid"), Variant("treatment", "hybrid_rrf")))
+EXPERIMENT = Experiment("reranker-1", (Variant("control", "hybrid"), Variant("treatment", "reranked")))
 MAX_OPEN = 1000  # conversations kept in memory; the oldest idle one is dropped first
 
 

@@ -37,6 +37,11 @@ schema product {
         }
     }
 
+    # Title as model tokens, so the reranker does not have to tokenize it for every query.
+    field title_tokens type tensor<float>(d0[48]) {
+        indexing: input title | embed tokenizer | attribute
+    }
+
     fieldset default {
         fields: title, description, bullets, brand, color
     }
@@ -69,7 +74,7 @@ schema product {
     # Weighted sum. The keyword weight is tuned on the tune split.
     rank-profile hybrid inherits semantic {
         inputs {
-            query(w_bm25) double: 0.01
+            query(w_bm25) double: 0.0025
         }
         first-phase {
             expression: query(w_bm25) * bm25(title) + cosine
@@ -86,6 +91,38 @@ schema product {
         global-phase {
             expression: reciprocal_rank_fusion(keyword, cosine)
             rerank-count: 1000
+        }
+    }
+
+    # A cross-encoder trained on ESCI reads the query and title together. Too slow for more than a few products.
+    # It runs in the second phase, on the content node, where one search can use several threads. In the global
+    # phase, on the container, the same work took three times as long.
+    rank-profile reranked inherits hybrid {
+        num-threads-per-search: 4
+        inputs {
+            query(q_tokens) tensor<float>(d0[24])
+        }
+        onnx-model cross_encoder {
+            file: rerankers/minilm-esci/model.onnx
+            input input_ids: input_ids
+            input attention_mask: attention_mask
+            input token_type_ids: token_type_ids
+        }
+        function input_ids() {
+            expression: tokenInputIds(48, query(q_tokens), attribute(title_tokens))
+        }
+        function token_type_ids() {
+            expression: tokenTypeIds(48, query(q_tokens), attribute(title_tokens))
+        }
+        function attention_mask() {
+            expression: tokenAttentionMask(48, query(q_tokens), attribute(title_tokens))
+        }
+        function cross_encoder_score() {
+            expression: onnx(cross_encoder){d0:0,d1:0}
+        }
+        second-phase {
+            expression: cross_encoder_score
+            rerank-count: 50
         }
     }
 }
