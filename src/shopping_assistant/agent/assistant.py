@@ -1,16 +1,13 @@
 """The shopping assistant: one conversation, driven by a small tool loop."""
 
 import json
-import os
 import re
 import time
 from dataclasses import dataclass, field
 
-import openai
-
+from ..llm import ASSISTANT_MODEL, make_client, record_cost, wait_turn
 from .tools import Toolbox, definitions
 
-MODEL = os.environ.get("ASSISTANT_MODEL", "gpt-6.2-sol")
 MAX_STEPS = 8
 PRODUCT_REF = re.compile(r"\[\[([A-Z0-9]{10})\]\]")
 
@@ -51,6 +48,7 @@ class Turn:
     model: str = ""
     seconds: float = 0.0
     tokens: dict[str, int] = field(default_factory=dict)
+    cost: float = 0.0  # US dollars
 
 
 APOLOGY = "Sorry, I could not finish that. Could you try asking in a different way?"
@@ -60,13 +58,16 @@ REFUSAL = "Sorry, I can't help with that. I can help you find a product in our s
 class Assistant:
     """Holds the history of one conversation. The history is only ever appended to."""
 
-    def __init__(self, toolbox: Toolbox, client=None, model: str = MODEL, effort: str = "medium", system: str = SYSTEM):
+    def __init__(
+        self, toolbox: Toolbox, client=None, model: str = ASSISTANT_MODEL, effort: str = "medium", system: str = SYSTEM
+    ):
         self.toolbox = toolbox
-        self.client = client or openai.OpenAI()
+        self.client = client or make_client()
         self.model, self.effort, self.system = model, effort, system
         self.messages: list[dict] = []
 
     def _call(self):
+        wait_turn(self.model)
         return self.client.responses.create(
             model=self.model,
             instructions=self.system,
@@ -74,7 +75,7 @@ class Assistant:
             input=self.messages,
             reasoning={"effort": self.effort},
             max_output_tokens=16000,
-            # Conversations are not stored at OpenAI, so the reasoning travels encrypted in our own history.
+            # Conversations are not stored by the model provider, so the reasoning travels encrypted in our own history.
             store=False,
             include=["reasoning.encrypted_content"],
         )
@@ -100,6 +101,7 @@ class Assistant:
         for _ in range(MAX_STEPS):
             response = self._call()
             turn.model = response.model
+            turn.cost += record_cost("assistant", response)
             for name, count in (
                 ("input_tokens", response.usage.input_tokens),
                 ("cached_input_tokens", response.usage.input_tokens_details.cached_tokens),

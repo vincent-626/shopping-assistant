@@ -5,8 +5,7 @@ from typing import Literal
 import openai
 from pydantic import BaseModel, Field, ValidationError
 
-SHOPPER_MODEL = "gpt-6.2-sol"
-JUDGE_MODEL = "gpt-6.3-astra"  # stronger than the assistant, and a different model
+from ...llm import JUDGE_MODEL, SHOPPER_MODEL, record_cost, wait_turn
 
 
 class NoAnswer(Exception):
@@ -15,6 +14,7 @@ class NoAnswer(Exception):
 
 def ask(client: openai.OpenAI, model: str, system: str, prompt: str, output: type[BaseModel], effort: str = "low"):
     for _ in range(2):  # a cut-off reply can succeed when sent again
+        wait_turn(model)
         try:
             response = client.responses.parse(
                 model=model,
@@ -27,6 +27,7 @@ def ask(client: openai.OpenAI, model: str, system: str, prompt: str, output: typ
             )
         except ValidationError:
             continue
+        record_cost("shopper" if output is ShopperMessage else "judge", response)
         if response.status == "completed" and response.output_parsed is not None:
             return response.output_parsed
     raise NoAnswer(output.__name__)

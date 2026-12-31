@@ -17,6 +17,7 @@ from pydantic import BaseModel, Field
 
 from ..agent.assistant import Assistant
 from ..agent.tools import Toolbox
+from ..llm import make_client
 from ..search.service import Search
 from .experiment import Experiment, Variant
 from .store import Store
@@ -49,7 +50,7 @@ class Event(BaseModel):
     comment: str | None = Field(None, max_length=1000)
 
 
-def create_app(store: Store | None = None, make_client=openai.OpenAI) -> FastAPI:
+def create_app(store: Store | None = None, make_client=make_client) -> FastAPI:
     app = FastAPI(title="Shopping assistant")
     store = store or Store()
     client = None

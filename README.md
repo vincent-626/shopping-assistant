@@ -3,7 +3,7 @@
 [![CI](https://github.com/vincent-626/esci-shopping-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/vincent-626/esci-shopping-assistant/actions/workflows/ci.yml)
 
 A conversational shopping assistant with its own product search, built on [Vespa](https://vespa.ai) and
-[OpenAI models](https://developers.openai.com/api/docs/models), and measured on
+language models through [OpenRouter](https://openrouter.ai), and measured on
 [Amazon's Shopping Queries Dataset (ESCI)](https://github.com/amazon-science/esci-data).
 
 - **Search** over 1,215,854 US products: keywords and embeddings find candidates, and a reranker
@@ -50,15 +50,15 @@ You need Docker, [uv](https://docs.astral.sh/uv/), about 30 GB of free disk and 
 The script downloads the data and the embedding model, starts Vespa, and indexes the catalogue.
 On 4 CPU cores this takes about an hour, mostly spent computing embeddings.
 
-To chat with the assistant, set an [OpenAI API key](https://platform.openai.com/api-keys) and open
+To chat with the assistant, set an [OpenRouter API key](https://openrouter.ai/settings/keys) and open
 <http://localhost:8000>. Each message costs money, about 1 US cent.
 
 ```bash
-export OPENAI_API_KEY=...
+export OPENROUTER_API_KEY=...
 uv run uvicorn shopping_assistant.online.app:app
 ```
 
-The assistant uses GPT-6.2 Sol. Set `ASSISTANT_MODEL` to try another OpenAI model.
+The assistant uses GPT-6.2 Sol. Set `ASSISTANT_MODEL` to try another model, such as `anthropic/claude-sonnet-5.6`.
 
 Search also works without the assistant:
 
@@ -88,6 +88,7 @@ uv run python -m shopping_assistant.evaluation.report
 | `src/shopping_assistant/indexing/` | Product feed, embeddings and index check |
 | `src/shopping_assistant/search/` | Search for the evaluation and for the assistant |
 | `src/shopping_assistant/training/` | Training of the reranker, and the embedding experiment |
+| `src/shopping_assistant/llm.py` | Language model access, model choice and cost |
 | `src/shopping_assistant/agent/` | The assistant and its tools |
 | `src/shopping_assistant/online/` | Chat page and API, conversation log, A/B tests |
 | `src/shopping_assistant/evaluation/` | Search evaluation and report generation |

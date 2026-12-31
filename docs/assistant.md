@@ -19,7 +19,7 @@ conversation results to report.** The search engine behind the assistant is meas
 
 3. The reply names at most three products. Each carries its product ID, which the page turns into a card.
 
-A plain loop over the OpenAI Responses API drives this, with at most 8 model calls per turn. The loop is short enough to read
+A plain loop over the Responses API drives this, with at most 8 model calls per turn. The loop is short enough to read
 in one sitting (`agent/assistant.py`), and running it ourselves lets the tests and the log see every step.
 
 ## Safeguards
@@ -33,7 +33,7 @@ in one sitting (`agent/assistant.py`), and running it ourselves lets the tests a
   outage and tells the shopper, instead of saying that no product exists.
 - **Half-finished turns.** If a model call fails, the whole turn is removed from the history and the shopper can retry.
 
-The conversation history is kept on our server, and OpenAI is asked not to store the responses.
+The conversation history is kept on our server, and the provider is asked not to store the responses.
 
 ## Models
 
@@ -41,9 +41,11 @@ The conversation history is kept on our server, and OpenAI is asked not to store
 |---|---|---|
 | Assistant | GPT-6.2 Sol | Medium |
 | Simulated shopper | GPT-6.2 Sol | Low |
-| Judge | GPT-6.3 Astra | Medium for replies, low for product relevance |
+| Judge | Claude Opus 5.6 | Medium for replies, low for product relevance |
 
-The judge is a stronger model than the assistant, so the assistant does not grade its own work.
+The judge comes from a different company than the assistant, so no model grades its own relative. The names are settings
+in `llm.py`. New OpenRouter accounts are limited to 20 requests per minute and model. Set `LLM_REQUESTS_PER_MINUTE=17`
+to keep the tests below that.
 
 ## Conversation tests
 
@@ -91,5 +93,4 @@ An A/B test needs traffic. Detecting a rise in clicks from 10% to 12% takes abou
 - Open conversations live in the memory of one server process. A restart ends them.
 - There are no user accounts. The page creates a random visitor ID, and the server trusts it.
 - There is no rate limit, so do not expose the app to the internet as it is.
-- The simulated shopper and the assistant use the same model, and the judge comes from the same company. They can share
-  blind spots.
+- The simulated shopper and the assistant use the same model, so they can share blind spots.

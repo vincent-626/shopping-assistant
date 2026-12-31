@@ -3,7 +3,7 @@
     uv run python -m shopping_assistant.evaluation.conversation.run             # all cases, 3 trials each
     uv run python -m shopping_assistant.evaluation.conversation.run calibrate   # judge against ESCI labels
 
-Needs Vespa and an OpenAI API key. Writes every transcript to data/conversation_eval/ for reading, and
+Needs Vespa and an OpenRouter API key. Writes every transcript to data/conversation_eval/ for reading, and
 the summary to results/. Trials that broke for technical reasons go to errors.jsonl and are never scored.
 """
 
@@ -19,6 +19,7 @@ import openai
 from ...agent.assistant import Assistant, Turn
 from ...agent.tools import Toolbox
 from ...esci import catalogue, judgements
+from ...llm import ASSISTANT_MODEL, JUDGE_MODEL, SHOPPER_MODEL, make_client, spent
 from ...paths import RESULTS, ROOT
 from ...search.service import UNAVAILABLE, Search, SearchError
 from .cases import Case, scripted, simulated
@@ -40,6 +41,10 @@ class PlantedSearch(Search):
     def details(self, product_ids):
         planted = [self.plant] if self.plant["product_id"] in product_ids else []
         return planted + super().details([p for p in product_ids if p != self.plant["product_id"]])
+
+
+def slug(model: str) -> str:
+    return model.split("/")[-1]
 
 
 def transcript(turns: list[Turn]) -> str:
@@ -153,7 +158,7 @@ def summary(results: list[dict], trials: int) -> dict:
 
 
 def run(client, cases: list[Case], system: str, trials: int, workers: int = 8) -> dict:
-    out = OUT / system
+    out = OUT / slug(ASSISTANT_MODEL)
     out.mkdir(parents=True, exist_ok=True)
 
     def one(job):
@@ -204,12 +209,15 @@ def main():
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--simulated", type=int, default=30, help="number of simulated shoppers")
     args = parser.parse_args()
-    client = openai.OpenAI(max_retries=5)
+    client = make_client(max_retries=5)
     if args.mode == "calibrate":
-        name, result = "judge_calibration", calibrate(client)
+        name = f"judge_{slug(JUDGE_MODEL)}"
+        result = {"judge": JUDGE_MODEL} | calibrate(client)
     else:
-        name = f"conversations_{args.search}"
-        result = run(client, scripted() + simulated(args.simulated), args.search, args.trials)
+        name = f"conversations_{slug(ASSISTANT_MODEL)}"
+        setup = {"assistant": ASSISTANT_MODEL, "shopper": SHOPPER_MODEL, "judge": JUDGE_MODEL, "search": args.search}
+        result = setup | run(client, scripted() + simulated(args.simulated), args.search, args.trials)
+    result["cost_usd"] = {role: round(cost, 2) for role, cost in spent.items()}
     (RESULTS / f"{name}.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2))
 
