@@ -1,0 +1,440 @@
+{
+  "split": "dev",
+  "queries": 2122,
+  "hybrid_w_bm25": 0.0025,
+  "tuning_curve": {
+    "0.0": 0.8287,
+    "0.0025": 0.831,
+    "0.005": 0.8304,
+    "0.01": 0.8284,
+    "0.015": 0.8281,
+    "0.02": 0.8273,
+    "0.03": 0.826,
+    "0.05": 0.8242,
+    "0.1": 0.8221
+  },
+  "systems": {
+    "bm25": {
+      "scores": {
+        "rerank ndcg": {
+          "mean": 0.8202,
+          "ci95": [
+            0.8134,
+            0.8267
+          ]
+        },
+        "rerank ndcg@10": {
+          "mean": 0.6961,
+          "ci95": [
+            0.6868,
+            0.7049
+          ]
+        },
+        "catalogue recall@100": {
+          "mean": 0.4656,
+          "ci95": [
+            0.4495,
+            0.4814
+          ]
+        },
+        "catalogue ndcg@10": {
+          "mean": 0.2606,
+          "ci95": [
+            0.2488,
+            0.2727
+          ]
+        },
+        "catalogue judged@10": {
+          "mean": 0.2779,
+          "ci95": [
+            0.2655,
+            0.2901
+          ]
+        },
+        "catalogue condensed ndcg@10": {
+          "mean": 0.4814,
+          "ci95": [
+            0.4683,
+            0.4951
+          ]
+        }
+      },
+      "minus_bm25": {
+        "rerank ndcg": {
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "rerank ndcg@10": {
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "catalogue recall@100": {
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "catalogue ndcg@10": {
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "catalogue judged@10": {
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "catalogue condensed ndcg@10": {
+          "mean": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "latency_ms": {
+        "p50": 6.4,
+        "p95": 10.4
+      }
+    },
+    "semantic": {
+      "scores": {
+        "rerank ndcg": {
+          "mean": 0.8336,
+          "ci95": [
+            0.8273,
+            0.8399
+          ]
+        },
+        "rerank ndcg@10": {
+          "mean": 0.7165,
+          "ci95": [
+            0.7076,
+            0.7249
+          ]
+        },
+        "catalogue recall@100": {
+          "mean": 0.4973,
+          "ci95": [
+            0.4813,
+            0.5127
+          ]
+        },
+        "catalogue ndcg@10": {
+          "mean": 0.2766,
+          "ci95": [
+            0.2652,
+            0.2886
+          ]
+        },
+        "catalogue judged@10": {
+          "mean": 0.2796,
+          "ci95": [
+            0.2679,
+            0.2918
+          ]
+        },
+        "catalogue condensed ndcg@10": {
+          "mean": 0.5154,
+          "ci95": [
+            0.5029,
+            0.5285
+          ]
+        }
+      },
+      "minus_bm25": {
+        "rerank ndcg": {
+          "mean": 0.0134,
+          "ci95": [
+            0.0088,
+            0.0177
+          ]
+        },
+        "rerank ndcg@10": {
+          "mean": 0.0204,
+          "ci95": [
+            0.0136,
+            0.0268
+          ]
+        },
+        "catalogue recall@100": {
+          "mean": 0.0317,
+          "ci95": [
+            0.0188,
+            0.0442
+          ]
+        },
+        "catalogue ndcg@10": {
+          "mean": 0.016,
+          "ci95": [
+            0.0077,
+            0.0241
+          ]
+        },
+        "catalogue judged@10": {
+          "mean": 0.0017,
+          "ci95": [
+            -0.0066,
+            0.0102
+          ]
+        },
+        "catalogue condensed ndcg@10": {
+          "mean": 0.034,
+          "ci95": [
+            0.0236,
+            0.0447
+          ]
+        }
+      },
+      "latency_ms": {
+        "p50": 10.5,
+        "p95": 12.4
+      }
+    },
+    "hybrid": {
+      "scores": {
+        "rerank ndcg": {
+          "mean": 0.8344,
+          "ci95": [
+            0.8281,
+            0.8408
+          ]
+        },
+        "rerank ndcg@10": {
+          "mean": 0.7176,
+          "ci95": [
+            0.7088,
+            0.7262
+          ]
+        },
+        "catalogue recall@100": {
+          "mean": 0.5363,
+          "ci95": [
+            0.5206,
+            0.5515
+          ]
+        },
+        "catalogue ndcg@10": {
+          "mean": 0.2998,
+          "ci95": [
+            0.2881,
+            0.3123
+          ]
+        },
+        "catalogue judged@10": {
+          "mean": 0.3061,
+          "ci95": [
+            0.2941,
+            0.3181
+          ]
+        },
+        "catalogue condensed ndcg@10": {
+          "mean": 0.5439,
+          "ci95": [
+            0.5312,
+            0.5571
+          ]
+        }
+      },
+      "minus_bm25": {
+        "rerank ndcg": {
+          "mean": 0.0142,
+          "ci95": [
+            0.0102,
+            0.0182
+          ]
+        },
+        "rerank ndcg@10": {
+          "mean": 0.0215,
+          "ci95": [
+            0.0156,
+            0.0273
+          ]
+        },
+        "catalogue recall@100": {
+          "mean": 0.0707,
+          "ci95": [
+            0.0604,
+            0.0807
+          ]
+        },
+        "catalogue ndcg@10": {
+          "mean": 0.0391,
+          "ci95": [
+            0.0324,
+            0.0462
+          ]
+        },
+        "catalogue judged@10": {
+          "mean": 0.0282,
+          "ci95": [
+            0.0213,
+            0.0355
+          ]
+        },
+        "catalogue condensed ndcg@10": {
+          "mean": 0.0625,
+          "ci95": [
+            0.0542,
+            0.0712
+          ]
+        }
+      },
+      "latency_ms": {
+        "p50": 14.9,
+        "p95": 31.4
+      }
+    },
+    "hybrid_rrf": {
+      "scores": {
+        "rerank ndcg": {
+          "mean": 0.8304,
+          "ci95": [
+            0.8238,
+            0.8366
+          ]
+        },
+        "rerank ndcg@10": {
+          "mean": 0.7134,
+          "ci95": [
+            0.7044,
+            0.7219
+          ]
+        },
+        "catalogue recall@100": {
+          "mean": 0.5427,
+          "ci95": [
+            0.5272,
+            0.5577
+          ]
+        },
+        "catalogue ndcg@10": {
+          "mean": 0.2879,
+          "ci95": [
+            0.2761,
+            0.3004
+          ]
+        },
+        "catalogue judged@10": {
+          "mean": 0.2968,
+          "ci95": [
+            0.2851,
+            0.3091
+          ]
+        },
+        "catalogue condensed ndcg@10": {
+          "mean": 0.5431,
+          "ci95": [
+            0.5303,
+            0.556
+          ]
+        }
+      },
+      "minus_bm25": {
+        "rerank ndcg": {
+          "mean": 0.0102,
+          "ci95": [
+            0.0073,
+            0.013
+          ]
+        },
+        "rerank ndcg@10": {
+          "mean": 0.0173,
+          "ci95": [
+            0.0129,
+            0.0216
+          ]
+        },
+        "catalogue recall@100": {
+          "mean": 0.0771,
+          "ci95": [
+            0.0684,
+            0.0859
+          ]
+        },
+        "catalogue ndcg@10": {
+          "mean": 0.0273,
+          "ci95": [
+            0.0217,
+            0.0329
+          ]
+        },
+        "catalogue judged@10": {
+          "mean": 0.0189,
+          "ci95": [
+            0.0129,
+            0.025
+          ]
+        },
+        "catalogue condensed ndcg@10": {
+          "mean": 0.0618,
+          "ci95": [
+            0.0546,
+            0.069
+          ]
+        }
+      },
+      "latency_ms": {
+        "p50": 17.7,
+        "p95": 32.7
+      }
+    }
+  },
+  "hybrid_minus_rrf": {
+    "rerank ndcg": {
+      "mean": 0.004,
+      "ci95": [
+        0.0017,
+        0.0064
+      ]
+    },
+    "rerank ndcg@10": {
+      "mean": 0.0042,
+      "ci95": [
+        0.0012,
+        0.0075
+      ]
+    },
+    "catalogue recall@100": {
+      "mean": -0.0064,
+      "ci95": [
+        -0.0118,
+        -0.0014
+      ]
+    },
+    "catalogue ndcg@10": {
+      "mean": 0.0118,
+      "ci95": [
+        0.008,
+        0.0157
+      ]
+    },
+    "catalogue judged@10": {
+      "mean": 0.0092,
+      "ci95": [
+        0.0055,
+        0.0132
+      ]
+    },
+    "catalogue condensed ndcg@10": {
+      "mean": 0.0008,
+      "ci95": [
+        -0.0032,
+        0.005
+      ]
+    }
+  },
+  "vector_index_overlap@100": 0.9494,
+  "note": "latency: one client, one node, everything on one 4-core machine"
+}

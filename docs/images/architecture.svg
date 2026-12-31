@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 850" role="img" aria-labelledby="t">
+<title id="t">Architecture: a shopping agent calls a hybrid search engine; an evaluation loop decides which changes ship. Dashed boxes are planned.</title>
+<defs>
+<marker id="k" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#191919"/></marker>
+<marker id="r" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="11" markerHeight="11" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c22a12"/></marker>
+</defs>
+<style>
+text{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif;fill:#191919}
+.t{font-size:15px;font-weight:600;text-anchor:middle}.s{font-size:13px;text-anchor:middle}
+.l{font-size:13px;fill:#22566f}.h{font-size:18px;font-weight:600}
+.band1{fill:#e8eff3}.band2{fill:none;stroke:#2e6f8e;stroke-width:1.5}
+.b{fill:#fff;stroke:#191919;stroke-width:1.5}.p{stroke:#777;stroke-dasharray:5 4}
+.g{fill:none;stroke:#2e6f8e;stroke-width:1.5}
+.a{fill:none;stroke:#191919;stroke-width:1.5}.r{stroke:#c22a12;stroke-width:2.5}
+</style>
+<rect width="960" height="850" fill="#fff"/>
+<rect class="band1" x="10" y="10" width="940" height="390"/>
+<rect class="band2" x="10" y="430" width="940" height="380"/>
+<text class="h" x="30" y="42">Serving: every chat turn</text>
+<text class="h" x="315" y="462">Improvement loop: every change</text>
+<rect class="p b " x="30" y="130" width="130" height="90" rx="4"/>
+<text class="t " x="95.0" y="171.0">Shopper</text>
+<text class="s " x="95.0" y="189.0">chat window</text>
+<rect class="p b" x="260" y="90" width="200" height="170" rx="4"/>
+<text class="t" x="360.0" y="144.0">Shopping agent</text>
+<text class="s" x="360.0" y="162.0">LLM with two tools</text>
+<text class="s" x="360.0" y="180.0">asks when vague,</text>
+<text class="s" x="360.0" y="198.0">searches, compares,</text>
+<text class="s" x="360.0" y="216.0">explains</text>
+<path class="a " d="M160 155H256" marker-end="url(#k)"/>
+<text class="l" x="208" y="147" text-anchor="middle">message</text>
+<path class="a " d="M260 200H164" marker-end="url(#k)"/>
+<text class="l" x="212" y="192" text-anchor="middle">reply</text>
+<rect class="g" x="580" y="60" width="350" height="190" rx="4"/>
+<text class="t" style="text-anchor:start" x="596" y="85">Search engine</text>
+<rect class="b " x="596" y="100" width="120" height="50" rx="4"/>
+<text class="t " x="656.0" y="121.0">BM25</text>
+<text class="s " x="656.0" y="139.0">keywords</text>
+<rect class="b " x="596" y="180" width="120" height="50" rx="4"/>
+<text class="t " x="656.0" y="201.0">Embeddings</text>
+<text class="s " x="656.0" y="219.0">meaning</text>
+<rect class="p b " x="790" y="130" width="125" height="70" rx="4"/>
+<text class="t " x="852.5" y="161.0">Reranker</text>
+<text class="s " x="852.5" y="179.0">best first</text>
+<path class="a " d="M716 125L786 152" marker-end="url(#k)"/>
+<path class="a " d="M716 205L786 178" marker-end="url(#k)"/>
+<text class="l" x="748" y="170" text-anchor="middle">candidates</text>
+<path class="a " d="M460 130H576" marker-end="url(#k)"/>
+<text class="l" x="518" y="122" text-anchor="middle">search()</text>
+<path class="a " d="M580 185H464" marker-end="url(#k)"/>
+<text class="l" x="522" y="177" text-anchor="middle">top products</text>
+<rect class="b " x="596" y="310" width="319" height="60" rx="4"/>
+<text class="t " x="755.5" y="336.0">Product catalogue</text>
+<text class="s " x="755.5" y="354.0">title, description, bullets, brand, colour</text>
+<path class="a " d="M656 310V254" marker-end="url(#k)"/>
+<text class="l" x="666" y="287" text-anchor="start">indexed into</text>
+<path class="a " d="M360 260V340H592" marker-end="url(#k)"/>
+<text class="l" x="478" y="332" text-anchor="middle">product_details()</text>
+<path class="a " d="M95 220V486" marker-end="url(#k)"/>
+<text class="l" x="105" y="320" text-anchor="start">clicks, carts, ratings</text>
+<path class="a " d="M300 260V415H180V486" marker-end="url(#k)"/>
+<text class="l" x="310" y="385" text-anchor="start">queries, tool calls, replies</text>
+<rect class="p b " x="30" y="490" width="190" height="80" rx="4"/>
+<text class="t " x="125.0" y="526.0">Trace log</text>
+<text class="s " x="125.0" y="544.0">what happened, turn by turn</text>
+<rect class="p b " x="290" y="490" width="170" height="80" rx="4"/>
+<text class="t " x="375.0" y="526.0">Label failures</text>
+<text class="s " x="375.0" y="544.0">human + LLM judge</text>
+<rect class="p b " x="540" y="490" width="170" height="80" rx="4"/>
+<text class="t " x="625.0" y="526.0">Make a change</text>
+<text class="s " x="625.0" y="544.0">reranker, prompt, tool</text>
+<rect class="p b " x="770" y="490" width="160" height="80" rx="4"/>
+<text class="t " x="850.0" y="526.0">A/B test</text>
+<text class="s " x="850.0" y="544.0">live shoppers</text>
+<path class="a " d="M220 530H286" marker-end="url(#k)"/>
+<text class="l" x="252" y="522" text-anchor="middle">failures</text>
+<path class="a " d="M460 530H536" marker-end="url(#k)"/>
+<text class="l" x="498" y="522" text-anchor="middle">patterns</text>
+<path class="a " d="M375 570V676" marker-end="url(#k)"/>
+<text class="l" x="385" y="630" text-anchor="start">new cases</text>
+<rect class="b " x="30" y="680" width="190" height="90" rx="4"/>
+<text class="t " x="125.0" y="712.0">ESCI dataset</text>
+<text class="s " x="125.0" y="730.0">train part tunes reranker,</text>
+<text class="s " x="125.0" y="748.0">held-out part is for tests</text>
+<rect class="b " x="290" y="680" width="170" height="90" rx="4"/>
+<text class="t " x="375.0" y="712.0">Test sets</text>
+<text class="s " x="375.0" y="730.0">ESCI queries +</text>
+<text class="s " x="375.0" y="748.0">real failed chats</text>
+<path class="a " d="M220 725H286" marker-end="url(#k)"/>
+<text class="l" x="252" y="717" text-anchor="middle">held out</text>
+<path class="a " d="M460 725H536" marker-end="url(#k)"/>
+<text class="l" x="498" y="717" text-anchor="middle">run on</text>
+<rect class="g" x="540" y="650" width="390" height="140" rx="4"/>
+<text class="t" x="735" y="674">Offline evaluation gate</text>
+<rect class="b " x="553" y="688" width="176" height="90" rx="4"/>
+<text class="t " x="641.0" y="720.0">Search suite</text>
+<text class="s " x="641.0" y="738.0">recall for retrieval,</text>
+<text class="s " x="641.0" y="756.0">NDCG for reranker</text>
+<rect class="p b " x="741" y="688" width="176" height="90" rx="4"/>
+<text class="t " x="829.0" y="720.0">Conversation suite</text>
+<text class="s " x="829.0" y="738.0">simulated shoppers,</text>
+<text class="s " x="829.0" y="756.0">LLM judge</text>
+<path class="a " d="M590 570V646" marker-end="url(#k)"/>
+<text class="l" x="582" y="615" text-anchor="end">test it</text>
+<path class="a " d="M660 650V574" marker-end="url(#k)"/>
+<text class="l" x="668" y="615" text-anchor="start">regression</text>
+<path class="a r" d="M850 650V574" marker-end="url(#r)"/>
+<text class="l" x="860" y="615" text-anchor="start">pass</text>
+<path class="a r" d="M850 490V404" marker-end="url(#r)"/>
+<text class="l" x="840" y="480" text-anchor="end">ship the winner</text>
+<rect class="b" x="30" y="822" width="28" height="16" rx="3"/><text class="l" x="66" y="835">built</text>
+<rect class="p b" x="120" y="822" width="28" height="16" rx="3"/><text class="l" x="156" y="835">planned</text>
+</svg>

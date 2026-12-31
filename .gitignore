@@ -1,5 +1,6 @@
-data/
+/data/
+/vespa/embedders/
 .venv/
 __pycache__/
-data
-vespa/embedders/
+.pytest_cache/
+.ruff_cache/

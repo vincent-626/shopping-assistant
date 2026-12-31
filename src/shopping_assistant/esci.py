@@ -2,14 +2,12 @@
 
 import hashlib
 import html
-import json
 import re
-from pathlib import Path
 
 import polars as pl
 
-RAW = Path(__file__).parent.parent / "data" / "raw"
-FEED = RAW.parent / "products.jsonl"
+from .paths import RAW
+
 FIELDS = ["title", "description", "bullets", "brand", "color"]
 SOURCE = ["product_title", "product_description", "product_bullet_point", "product_brand", "product_color"]
 
@@ -49,17 +47,11 @@ def clean(text: str | None) -> str:
     return " ".join(_CONTROL.sub(" ", html.unescape(_TAG.sub(" ", text))).split())
 
 
-def write_feed() -> int:
-    df = pl.scan_parquet(RAW / "products.parquet").filter(pl.col("product_locale") == "us")
-    n = 0
-    with FEED.open("w") as f:
-        for pid, *values in df.select("product_id", *SOURCE).collect().iter_rows():
-            fields = {k: c for k, v in zip(FIELDS, values) if (c := clean(v))}
-            doc = {"put": f"id:shop:product::{pid}", "fields": {"product_id": pid, **fields}}
-            f.write(json.dumps(doc, ensure_ascii=False) + "\n")
-            n += 1
-    return n
-
-
-if __name__ == "__main__":
-    print(f"wrote {write_feed()} products to {FEED}")
+def catalogue() -> pl.DataFrame:
+    """All US products, in a fixed order, with the columns named as in the Vespa schema."""
+    return (
+        pl.scan_parquet(RAW / "products.parquet")
+        .filter(pl.col("product_locale") == "us")
+        .select("product_id", *[pl.col(s).alias(f) for f, s in zip(FIELDS, SOURCE, strict=True)])
+        .collect()
+    )

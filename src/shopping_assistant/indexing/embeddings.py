@@ -3,8 +3,8 @@
 Batches on the CPU are several times faster than embedding one document at a time while feeding.
 Vespa embeds the queries itself, with the same model files.
 
-    python -m search_eval.embed vectors                     # resumable, about 40 min on 4 cores
-    python -m search_eval.embed updates | docker exec -i shop-vespa vespa feed -t http://localhost:8080 -
+    python -m shopping_assistant.indexing.embeddings vectors    # resumable, about 40 min on 4 cores
+    python -m shopping_assistant.indexing.embeddings updates | vespa feed -
 """
 
 import json
@@ -14,19 +14,16 @@ from pathlib import Path
 
 import numpy as np
 import onnxruntime as ort
-import polars as pl
 from tokenizers import Padding, Tokenizer, Truncation
 
-from .data import RAW, clean
+from ..esci import catalogue, clean
+from ..paths import EMBEDDER, VECTORS
 
-MODEL = Path(__file__).parent.parent / "vespa" / "embedders" / "arctic-embed-xs"
-VECTORS = RAW.parent / "vectors"
 CHUNK = 20_000
-DIM = 384
 
 
 class Embedder:
-    def __init__(self, path: Path = MODEL, pooling: str = "cls"):
+    def __init__(self, path: Path = EMBEDDER, pooling: str = "cls"):
         tok = Tokenizer.from_file(path / "tokenizer.json")
         tok.truncation, tok.padding = Truncation(128), Padding()
         self.tok = tok.compile()
@@ -54,12 +51,6 @@ class Embedder:
         return out
 
 
-def catalogue() -> pl.DataFrame:
-    return pl.read_parquet(
-        RAW / "products.parquet", columns=["product_id", "product_title", "product_locale"]
-    ).filter(pl.col("product_locale") == "us")
-
-
 def bfloat16_hex(v: np.ndarray) -> str:
     """Vespa's compact tensor format: big-endian bfloat16, rounded to nearest."""
     bits = v.astype(np.float32).view(np.uint32)
@@ -67,8 +58,8 @@ def bfloat16_hex(v: np.ndarray) -> str:
 
 
 def write_vectors():
-    VECTORS.mkdir(exist_ok=True)
-    titles = catalogue()["product_title"].to_list()
+    VECTORS.mkdir(parents=True, exist_ok=True)
+    titles = catalogue()["title"].to_list()
     embed = Embedder()
     for start in range(0, len(titles), CHUNK):
         path = VECTORS / f"{start:08}.npy"
@@ -89,13 +80,15 @@ def write_updates():
     done = 0
     for path in files:
         start = int(path.stem)
-        assert start == done, f"missing chunk before {path}"
+        if start != done:
+            raise RuntimeError(f"missing vectors before {path}")
         part = np.load(path)
         done += len(part)
-        for pid, v in zip(ids[start:done], part):
+        for pid, v in zip(ids[start:done], part, strict=True):
             update = {"embedding": {"assign": {"values": bfloat16_hex(v)}}}
             sys.stdout.write(json.dumps({"update": f"id:shop:product::{pid}", "fields": update}) + "\n")
-    assert done == len(ids), f"{done} vectors for {len(ids)} products"
+    if done != len(ids):
+        raise RuntimeError(f"{done} vectors for {len(ids)} products")
 
 
 if __name__ == "__main__":

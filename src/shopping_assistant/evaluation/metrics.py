@@ -2,7 +2,7 @@
 
 import ir_measures
 import numpy as np
-from ir_measures import Judged, nDCG, R
+from ir_measures import Judged, R, nDCG
 
 EXACT = 100
 RERANK = {"ndcg": nDCG, "ndcg@10": nDCG @ 10}

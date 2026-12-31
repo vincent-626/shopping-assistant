@@ -1,10 +1,14 @@
+import json
 import math
 
 import numpy as np
+import pytest
 
-from search_eval.data import clean, judgements, split_of
-from search_eval.embed import bfloat16_hex
-from search_eval.metrics import RERANK, RETRIEVE, ci95, condensed, per_query
+from shopping_assistant.esci import clean, judgements, split_of
+from shopping_assistant.evaluation.metrics import RERANK, RETRIEVE, ci95, condensed, per_query
+from shopping_assistant.evaluation.report import DOCS, chart, fill
+from shopping_assistant.indexing.embeddings import bfloat16_hex
+from shopping_assistant.paths import IMAGES, RAW, RESULTS
 
 
 def test_ndcg_matches_hand_calculation_with_paper_gains():
@@ -48,6 +52,7 @@ def test_official_test_queries_never_leave_test():
     assert all(split_of(q, "test") == "test" for q in range(1000))
 
 
+@pytest.mark.skipif(not (RAW / "examples.parquet").exists(), reason="needs the ESCI data")
 def test_splits_share_no_queries():
     ids = {s: set(judgements(s)["query_id"]) for s in ("train", "tune", "dev", "test")}
     assert len(set().union(*ids.values())) == sum(map(len, ids.values())) == 29844
@@ -59,3 +64,10 @@ def test_bfloat16_hex_round_trips_within_precision():
     words = np.frombuffer(bytes.fromhex(bfloat16_hex(v)), ">u2").astype(np.uint32) << 16
     assert bfloat16_hex(v).startswith("3f80bf00")
     assert np.allclose(words.astype(np.uint32).view(np.float32), v, rtol=1 / 256)
+
+
+def test_docs_match_the_results_file():
+    report = json.loads((RESULTS / "retrieval_dev.json").read_text())
+    assert (IMAGES / "retrieval.svg").read_text() == chart(report)
+    for doc in DOCS:
+        assert doc.read_text() == fill(doc.read_text(), report)

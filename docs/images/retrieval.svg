@@ -1,0 +1,53 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 284" role="img" aria-labelledby="t">
+<title id="t">Recall@100 and nDCG@10 for four search systems, with 95% intervals</title>
+<style>text{font-family:Inter,"Segoe UI",Helvetica,Arial,sans-serif;font-size:13px;fill:#191919}.h{font-size:16px;font-weight:600}.m{fill:#666}.e{text-anchor:end}.c{text-anchor:middle}</style>
+<rect width="820" height="284" fill="#fff"/>
+<text class="e" x="156" y="107.0">Keyword (BM25)</text>
+<text class="e" x="156" y="145.0">Semantic (embeddings)</text>
+<text class="e" x="156" y="183.0">Hybrid, weighted sum</text>
+<text class="e" x="156" y="221.0">Hybrid, rank fusion</text>
+<text class="h" x="170" y="28">Recall@100</text><text class="m" x="170" y="48">Share of known exact matches found</text>
+<path d="M170.0 84V236" stroke="#e4e4e4"/>
+<text class="m c" x="170.0" y="256">0.44</text>
+<path d="M252.9 84V236" stroke="#e4e4e4"/>
+<text class="m c" x="252.9" y="256">0.48</text>
+<path d="M335.7 84V236" stroke="#e4e4e4"/>
+<text class="m c" x="335.7" y="256">0.52</text>
+<path d="M418.6 84V236" stroke="#e4e4e4"/>
+<text class="m c" x="418.6" y="256">0.56</text>
+<path d="M223.0 103.0V236" stroke="#666" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M189.7 103.0H255.8" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="223.0" cy="103.0" r="6" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text class="c" x="223.0" y="93.0">0.466</text>
+<path d="M255.6 141.0H320.6" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="288.7" cy="141.0" r="6" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text class="c" x="288.7" y="131.0">0.497</text>
+<path d="M337.0 179.0H401.0" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="369.5" cy="179.0" r="6" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text class="c" x="369.5" y="169.0">0.536</text>
+<path d="M350.6 217.0H413.8" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="382.7" cy="217.0" r="6" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text class="c" x="382.7" y="207.0">0.543</text>
+<text class="h" x="500" y="28">nDCG@10</text><text class="m" x="500" y="48">Quality of the first ten results</text>
+<path d="M500.0 84V236" stroke="#e4e4e4"/>
+<text class="m c" x="500.0" y="256">0.23</text>
+<path d="M587.0 84V236" stroke="#e4e4e4"/>
+<text class="m c" x="587.0" y="256">0.26</text>
+<path d="M674.0 84V236" stroke="#e4e4e4"/>
+<text class="m c" x="674.0" y="256">0.29</text>
+<path d="M761.0 84V236" stroke="#e4e4e4"/>
+<text class="m c" x="761.0" y="256">0.32</text>
+<path d="M588.7 103.0V236" stroke="#666" stroke-width="1.5" stroke-dasharray="6 4"/>
+<path d="M554.5 103.0H623.8" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="588.7" cy="103.0" r="6" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text class="c" x="588.7" y="93.0">0.261</text>
+<path d="M602.1 141.0H669.9" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="635.1" cy="141.0" r="6" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text class="c" x="635.1" y="131.0">0.277</text>
+<path d="M668.5 179.0H738.7" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="702.4" cy="179.0" r="6" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text class="c" x="702.4" y="169.0">0.300</text>
+<path d="M633.7 217.0H704.2" stroke="#257de0" stroke-width="2" stroke-linecap="round"/>
+<circle cx="667.9" cy="217.0" r="6" fill="#257de0" stroke="#fff" stroke-width="2"/>
+<text class="c" x="667.9" y="207.0">0.288</text>
+</svg>

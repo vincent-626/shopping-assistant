@@ -9,7 +9,9 @@ URL = "http://localhost:8080/search/"
 HITS = 100
 # text() treats the query as plain words, so "-" or quotes in it are not operators.
 KEYWORD = f"default contains ({{targetHits:{HITS}}}text(@q))"
-NEAREST = f"({{targetHits:{HITS}}}nearestNeighbor(embedding, e))"
+# Looking at 1,000 more candidates finds 95% of the exact neighbours instead of 77%, for about 2 ms.
+NEAREST = f"({{targetHits:{HITS}, hnsw.exploreAdditionalHits:1000}}nearestNeighbor(embedding, e))"
+EXACT_NEAREST = f"({{targetHits:{HITS}, approximate:false}}nearestNeighbor(embedding, e))"
 # rank profile -> how it finds products in the catalogue
 SYSTEMS = {
     "bm25": KEYWORD,
@@ -24,8 +26,13 @@ RERANK = 'rank(product_id in (@ids), default contains ({grammar:"any"}text(@q)))
 def _search(client: httpx.Client, where: str, query: str, system: str, **extra) -> list[dict]:
     body = {
         "yql": f"select product_id from product where {where}",
-        "q": query, "language": "en", "hits": HITS, "timeout": "10s",
-        "ranking.profile": system, "presentation.summary": "ids", **extra,
+        "q": query,
+        "language": "en",
+        "hits": HITS,
+        "timeout": "10s",
+        "ranking.profile": system,
+        "presentation.summary": "ids",
+        **extra,
     }
     if system != "bm25":
         body["input.query(e)"] = "embed(arctic, @q)"
@@ -38,7 +45,9 @@ def _search(client: httpx.Client, where: str, query: str, system: str, **extra) 
     return root.get("children", [])
 
 
-def run(queries: dict[str, str], system: str, candidates: dict[str, list[str]] | None = None, features=False, **extra) -> dict:
+def run(
+    queries: dict[str, str], system: str, candidates: dict[str, list[str]] | None = None, features=False, **extra
+) -> dict:
     """query_id -> {product_id: score}, or {product_id: match features} with features=True.
 
     Searches the whole catalogue, or only orders the given candidates.
@@ -52,7 +61,9 @@ def run(queries: dict[str, str], system: str, candidates: dict[str, list[str]] |
             hits = _search(client, RERANK, text, system, ids=",".join(candidates[qid]), **extra)
             if len(hits) != len(candidates[qid]):
                 raise RuntimeError(f"query {qid}: {len(hits)} of {len(candidates[qid])} candidates came back")
-        return qid, {h["fields"]["product_id"]: h["fields"]["matchfeatures"] if features else h["relevance"] for h in hits}
+        return qid, {
+            h["fields"]["product_id"]: h["fields"]["matchfeatures"] if features else h["relevance"] for h in hits
+        }
 
     with httpx.Client(timeout=30) as client, ThreadPoolExecutor(8) as pool:
         return dict(pool.map(one, queries.items()))

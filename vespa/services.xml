@@ -4,7 +4,7 @@
     <search />
     <document-processing />
     <document-api />
-    <!-- Embeds queries. Product vectors are made offline by search_eval/embed.py with the same files. -->
+    <!-- Embeds queries. Product vectors are made offline by shopping_assistant.indexing.embeddings with the same files. -->
     <component id="arctic" type="hugging-face-embedder">
       <transformer-model path="embedders/arctic-embed-xs/model.onnx" />
       <tokenizer-model path="embedders/arctic-embed-xs/tokenizer.json" />
