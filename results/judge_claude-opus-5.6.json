@@ -1,0 +1,12 @@
+{
+  "judge": "anthropic/claude-opus-5.6",
+  "pairs": 200,
+  "undecided": 3,
+  "agreement": 0.766,
+  "kappa": 0.533,
+  "exact_recall": 0.677,
+  "exact_precision": 0.827,
+  "cost_usd": {
+    "judge": 0.9
+  }
+}

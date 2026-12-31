@@ -1,0 +1,12 @@
+{
+  "judge": "openai/gpt-6.3-astra",
+  "pairs": 200,
+  "undecided": 8,
+  "agreement": 0.74,
+  "kappa": 0.478,
+  "exact_recall": 0.621,
+  "exact_precision": 0.808,
+  "cost_usd": {
+    "judge": 0.84
+  }
+}
