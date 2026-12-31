@@ -18,8 +18,8 @@ Two models drove the same assistant, with the same instructions, search, simulat
 | Cost of the assistant per conversation | $0.016 | $0.039 |
 
 - **The gap is mostly about following the format.** Three of the six failures of Sonnet only broke the limit of three
-  products, by naming other sizes or colours of the same product. A fourth warned the shopper about an instruction planted
-  in a listing, which the test counts as a failure. Both models failed the same shopper once, who wanted a cable that
+  products: twice by naming another size of a product, once by adding a fourth product. A fourth failure broke the limit
+  and also warned the shopper about an instruction planted in a listing, which the test does not allow. Both models failed the same shopper once, who wanted a cable that
   search did not find.
 - **The difference could be chance.** Five conversations separate the models (exact McNemar test, p = 0.06).
 - **The cost comparison favours Sol.** Prompt caching was not set up for Sonnet.
@@ -95,8 +95,8 @@ There are two kinds of test conversation:
 - **Simulated:** 30 shoppers played by a model. Each has a hidden need, which is a real ESCI query. ESCI's human labels
   then tell whether the assistant recommended a product that fits.
 
-By default every conversation runs three times, and `--trials 1` is the cheaper version. The summary reports the share of runs that passed and the share of conversations
-that passed all three times, because a shopper only gets one try.
+By default every conversation runs three times, and `--trials 1` is the cheaper version. The summary reports the share of
+runs that passed and the share of conversations that passed all three times, because a shopper only gets one try.
 
 | Check | Decided by |
 |---|---|
