@@ -3,7 +3,7 @@ import json
 import httpx
 import pytest
 
-from shopping_assistant.search.service import Search, SearchError
+from shopping_assistant.search.service import Search, SearchError, plain_fractions
 
 
 @pytest.fixture
@@ -49,3 +49,11 @@ def test_partial_results_are_not_passed_off_as_complete(vespa):
 
 def test_details_keep_the_order_and_skip_unknown(vespa):
     assert [p["product_id"] for p in Search().details(["B9", "B1"])] == ["B1"]
+
+
+@pytest.mark.parametrize(
+    ("text", "plain"),
+    [("½ inch drill bit", "1/2 inch drill bit"), ("1½ inch", "1 1/2 inch"), ("3/4 inch", "3/4 inch"), ("café", "café")],
+)
+def test_fraction_characters(text, plain):
+    assert plain_fractions(text) == plain

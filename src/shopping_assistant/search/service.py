@@ -1,6 +1,7 @@
 """Product search as the assistant uses it: a query with optional filters in, product facts out."""
 
 import logging
+import unicodedata
 from dataclasses import dataclass
 
 import httpx
@@ -23,6 +24,12 @@ class SearchError(Exception):
 def has_words(text: str) -> bool:
     """Vespa rejects a query without any letter or digit."""
     return any(c.isalnum() for c in text)
+
+
+def plain_fractions(text: str) -> str:
+    """Write "1½" as "1 1/2". Vespa reads a fraction character as a broken number and rejects the query."""
+    out = (unicodedata.normalize("NFKC", c) if unicodedata.category(c) == "No" else c for c in text)
+    return "".join(f" {c}" if "\u2044" in c and len(c) > 1 else c for c in out).replace("\u2044", "/").strip()
 
 
 @dataclass
@@ -53,7 +60,7 @@ class Search:
             raise SearchError("The search query needs at least one word.")
         where = f"({SYSTEMS[self.system]})"
         body = {
-            "q": query,
+            "q": plain_fractions(query),
             "language": "en",
             "hits": limit,
             "ranking.profile": self.system,
@@ -62,7 +69,7 @@ class Search:
         for field, value in (("brand", brand), ("color", color)):
             if value and has_words(value):
                 where += f' and {field} contains ({{grammar.syntax:"none", grammar.composite:"and"}}text(@{field}))'
-                body[field] = value
+                body[field] = plain_fractions(value)
         body["yql"] = f"select {', '.join(FACTS)} from product where {where}"
         return [{k: h[k] for k in FACTS if h.get(k)} for h in self._query(body)]
 
