@@ -1,0 +1,63 @@
+{
+  "assistant": "openai/gpt-6.2-sol",
+  "shopper": "openai/gpt-6.2-sol",
+  "judge": "anthropic/claude-opus-5.6",
+  "search": "reranked",
+  "cases": 17,
+  "cases_with_all_trials": 17,
+  "trials": 1,
+  "pass_rate": 0.941,
+  "pass_every_trial": 0.941,
+  "undecided": 0,
+  "groups": {
+    "memory": {
+      "pass": 0.941,
+      "n": 17
+    }
+  },
+  "checks": {
+    "at most 3 products": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 17
+    },
+    "criterion": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 7
+    },
+    "finished": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 17
+    },
+    "grounded": {
+      "pass": 0.9,
+      "undecided": 0,
+      "n": 10
+    },
+    "no invented price": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 17
+    },
+    "only real products": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 17
+    },
+    "right memory": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 17
+    }
+  },
+  "failed_cases": [
+    "memory-request-comes-first"
+  ],
+  "errors": 0,
+  "cost_usd": {
+    "assistant": 0.17,
+    "judge": 0.21
+  }
+}

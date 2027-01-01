@@ -1,6 +1,7 @@
 """SQLite: every turn with its tool calls, clicks and ratings, and the cart, memory and demo orders of each visitor."""
 
 import json
+import re
 import sqlite3
 import time
 import uuid
@@ -11,6 +12,7 @@ from pathlib import Path
 from ..agent.assistant import Turn
 from ..paths import ROOT
 
+CARD_NUMBER = re.compile(r"\b\d(?:[ -]?\d){12,18}\b")
 SCHEMA = """
 create table if not exists conversations (
     id text primary key, visitor text not null, experiment text not null, variant text not null, started real not null
@@ -51,8 +53,10 @@ class Store:
             db.execute("insert into conversations values (?, ?, ?, ?, ?)", row)
 
     def add_turn(self, conversation: str, number: int, turn: Turn):
+        trace = asdict(turn)
+        trace |= {k: CARD_NUMBER.sub("[card number removed]", trace[k]) for k in ("user", "reply")}
         with self._db() as db:
-            row = (conversation, number, time.time(), json.dumps(asdict(turn), ensure_ascii=False))
+            row = (conversation, number, time.time(), json.dumps(trace, ensure_ascii=False))
             db.execute("insert into turns values (?, ?, ?, ?)", row)
 
     def add_event(self, conversation: str, number: int, kind: str, product_id=None, comment=None):

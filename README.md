@@ -6,7 +6,8 @@ language models through [OpenRouter](https://openrouter.ai), and measured on
 
 - **Search** over 1,215,854 US products: keywords and embeddings find candidates, and a reranker
   trained on ESCI orders them. Everything runs on a CPU.
-- **Assistant** that asks, searches and compares in a chat, and only recommends products the search returned.
+- **Assistant** that asks, searches and compares in a chat, and only recommends products the search returned. It fills
+  the cart and remembers sizes and tastes between visits, but only the shopper can place the (demo) order.
 - **Evaluation** of both parts: search against human labels, and conversations against simulated shoppers.
 - **Improvement loop:** conversation log, ratings, A/B tests, and a list of failures to turn into new tests.
 
@@ -32,6 +33,7 @@ The [evaluation report](docs/evaluation.md) covers the method, confidence interv
 
 The assistant passed 44 of 45 basic conversations. On a harder set with vague shoppers, typos and misleading listings, it
 passed 57 and 55 of 62 in two runs.
+In separate tests, the cart and the saved facts were exactly right in every conversation.
 [How it is tested](docs/assistant.md) explains the checks, compares two models and shows how far to trust the judge.
 
 ## Architecture

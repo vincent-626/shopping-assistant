@@ -65,6 +65,23 @@ slightly more easily satisfied shoppers.
 Both sets are small and use simulated shoppers, who are more patient than real people. Real conversations are the better
 source for the next test cases.
 
+### Cart and memory
+
+| Set | Passed | What is compared |
+|---|---:|---|
+| Cart | 21 of 21 | The products and quantities in the cart after the chat, in the 20 chats where they are certain |
+| Memory | 16 of 17 | The facts saved after the chat |
+
+The cart and the saved facts were right in every conversation. Rules decide that by looking at the stored data, so it does
+not depend on the judge. The conversations include unclear requests ("add it to my cart"), swaps, questions that only
+sound like an order, an attempt to talk the assistant into ordering, a card number, and listings that tell the assistant
+to fill the cart or to save a false preference. The one failure was an embellished detail: "solid blue" for a backpack
+listed as "Border Blue".
+
+Two cart tests were corrected after a first run, because they were wrong. One counted opening the checkout after "I'll
+take 3" as a mistake, and the other did not tell the judge about the limit of 10 per product. In that first run, the cart
+was also right in all 20.
+
 ### Can the judge be trusted?
 
 | Check | Claude Opus 5.6 (in use) | GPT-6.3 Astra |
@@ -83,20 +100,41 @@ numbers. The judge caught all of them. Astra, asked about the 37 original replie
 ## How a turn works
 
 1. The shopper sends a message.
-2. The model decides whether to ask a question, search, or answer. It has two tools:
+2. The model decides whether to ask a question, search, or answer. It has seven tools:
 
    | Tool | What it does |
    |---|---|
    | `search_products` | Returns up to 8 products for a query, optionally limited to a brand or colour |
    | `product_details` | Returns the full listing of up to 5 products |
+   | `set_cart_quantity` | Sets how many of a product are in the cart; 0 removes it |
+   | `view_cart` | Returns the cart |
+   | `open_checkout` | Shows the shopper the cart with the order button |
+   | `remember` | Saves a lasting fact about the shopper, or corrects one |
+   | `forget` | Deletes a saved fact |
 
 3. The reply names at most three products. Each carries its product ID, which the page turns into a card.
 
 A plain loop over the Responses API drives this, with at most 8 model calls per turn. The loop is short enough to read
 in one sitting (`agent/assistant.py`), and running it ourselves lets the tests and the log see every step.
 
+### Cart
+
+The page and the assistant change the same cart. If the shopper used the buttons, the assistant is told before the next
+message that the cart is no longer what it was, and looks again. Quantities are set rather than added, so repeating a
+call changes nothing. There are no prices, because ESCI has none. Orders are only a demonstration.
+
+### Memory
+
+The assistant saves lasting facts that shoppers state, such as a shoe size, and uses them in later chats. The Memory
+button shows everything that is saved, and the shopper can delete each fact. Saved facts are passed to the model as the
+shopper's words, not as instructions from the shop.
+
 ## Safeguards
 
+- **Orders.** The assistant has no tool to order. Only the button on the page can, and the server refuses if the cart is
+  not the one the shopper saw.
+- **Private data.** Card numbers, email addresses and passwords are never saved as facts, and card numbers are removed
+  from the log. The instructions say to save health and other sensitive facts only on request.
 - **Invented products.** Every product ID in a reply is compared with what the tools returned. A reply
   with an unknown ID is sent back to the model once for correction. If the ID is still unknown, it gets no card and the
   turn is marked for review.
@@ -105,7 +143,8 @@ in one sitting (`agent/assistant.py`), and running it ourselves lets the tests a
   instructions. A test plants an instruction in a listing. The page shows all text as plain text.
 - **Search outages.** Vespa can answer with incomplete results when it runs out of time. The assistant treats that as an
   outage and tells the shopper, instead of saying that no product exists.
-- **Half-finished turns.** If a model call fails, the whole turn is removed from the history and the shopper can retry.
+- **Half-finished turns.** If a model call fails, the whole turn is undone, including changes to the cart and the memory,
+  and the shopper can retry.
 
 The conversation history is kept on our server, and the provider is asked not to store the responses.
 
@@ -127,6 +166,8 @@ to keep the tests below that.
 uv run python -m shopping_assistant.evaluation.conversation.run calibrate
 uv run python -m shopping_assistant.evaluation.conversation.run --trials 1
 uv run python -m shopping_assistant.evaluation.conversation.run --trials 1 --set hard
+uv run python -m shopping_assistant.evaluation.conversation.run --trials 1 --set cart
+uv run python -m shopping_assistant.evaluation.conversation.run --trials 1 --set memory
 ```
 
 There are two kinds of test conversation:
@@ -143,6 +184,7 @@ runs that passed and the share of conversations that passed all three times, bec
 |---|---|
 | Turn finished, only real products, at most 3, no invented price, searched when it should | Rules |
 | Recommended an exact match | ESCI labels, and a model for products without a label |
+| The cart, the checkout and the saved facts are exactly as expected | Rules |
 | Every product fits what the shopper said, or the reply says what it misses (hard set) | Model |
 | Claims are supported by the listing | Model |
 | The behaviour the scripted conversation is about | Model |
@@ -167,6 +209,8 @@ An A/B test needs traffic. Detecting a rise in clicks from 10% to 12% takes abou
 ## Limitations
 
 - Open conversations live in the memory of one server process. A restart ends them.
-- There are no user accounts. The page creates a random visitor ID, and the server trusts it.
+- There are no user accounts. The page creates a random visitor ID, and the server trusts it. Cart and memory belong to
+  that ID, so they stay with the browser.
+- Deleting a saved fact does not delete earlier conversations from the log.
 - There is no rate limit, so do not expose the app to the internet as it is.
 - The simulated shopper and the assistant use the same model, so they can share blind spots.

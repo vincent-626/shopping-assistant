@@ -119,6 +119,14 @@ def test_memory_lasts_between_chats_and_can_be_deleted(tmp_path, monkeypatch):
     assert "about me: []" in fake.requests[-1]["input"][-2]["content"]
 
 
+def test_card_numbers_are_not_logged(chat):
+    client, store = chat(text("I did not save 4111 1111 1111 1111."))
+    say(client, "my card is 4111-1111-1111-1111, size 11")
+    with store._db() as db:
+        [trace] = [r["trace"] for r in db.execute("select trace from turns")]
+    assert "4111" not in trace and "size 11" in trace
+
+
 def test_page_is_served(chat):
     assert "Shopping assistant" in chat()[0].get("/").text
 

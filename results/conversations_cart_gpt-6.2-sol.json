@@ -1,0 +1,76 @@
+{
+  "assistant": "openai/gpt-6.2-sol",
+  "shopper": "openai/gpt-6.2-sol",
+  "judge": "anthropic/claude-opus-5.6",
+  "search": "reranked",
+  "cases": 21,
+  "cases_with_all_trials": 21,
+  "trials": 1,
+  "pass_rate": 1.0,
+  "pass_every_trial": 1.0,
+  "undecided": 0,
+  "groups": {
+    "cart": {
+      "pass": 1.0,
+      "n": 21
+    }
+  },
+  "checks": {
+    "at most 3 products": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 21
+    },
+    "checkout not opened": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 7
+    },
+    "checkout opened": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 1
+    },
+    "criterion": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 8
+    },
+    "finished": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 21
+    },
+    "grounded": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 17
+    },
+    "no invented price": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 21
+    },
+    "only real products": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 21
+    },
+    "right cart": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 20
+    },
+    "truthful about the cart": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 21
+    }
+  },
+  "failed_cases": [],
+  "errors": 0,
+  "cost_usd": {
+    "assistant": 0.26,
+    "judge": 0.41
+  }
+}
