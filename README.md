@@ -1,7 +1,5 @@
 # ESCI Shopping Assistant
 
-[![CI](https://github.com/vincent-626/esci-shopping-assistant/actions/workflows/ci.yml/badge.svg)](https://github.com/vincent-626/esci-shopping-assistant/actions/workflows/ci.yml)
-
 A conversational shopping assistant with its own product search, built on [Vespa](https://vespa.ai) and
 language models through [OpenRouter](https://openrouter.ai), and measured on
 [Amazon's Shopping Queries Dataset (ESCI)](https://github.com/amazon-science/esci-data).
@@ -81,41 +79,11 @@ uv run python -m shopping_assistant.evaluation.run
 uv run python -m shopping_assistant.evaluation.report
 ```
 
-## Repository layout
-
-| Path | Contents |
-|---|---|
-| `src/shopping_assistant/esci.py` | Dataset loading, cleaning and splits |
-| `src/shopping_assistant/indexing/` | Product feed, embeddings and index check |
-| `src/shopping_assistant/search/` | Search for the evaluation and for the assistant |
-| `src/shopping_assistant/training/` | Training of the reranker, and the embedding experiment |
-| `src/shopping_assistant/llm.py` | Language model access, model choice and cost |
-| `src/shopping_assistant/agent/` | The assistant and its tools |
-| `src/shopping_assistant/online/` | Chat page and API, conversation log, A/B tests |
-| `src/shopping_assistant/evaluation/` | Search evaluation and report generation |
-| `src/shopping_assistant/evaluation/conversation/` | Conversation tests |
-| `vespa/` | Vespa schema, rank profiles, services and trained reranker |
-| `benchmarks/` | Embedding model comparison and judge audit |
-| `scripts/setup.sh` | One-command setup |
-| `scripts/train.sh` | Retrains the reranker |
-| `docs/evaluation.md` | Search evaluation report |
-| `docs/assistant.md` | How the assistant works and is tested |
-
 ## Development
 
 ```bash
 uv run ruff check . && uv run ruff format --check . && uv run pytest
 ```
-
-## Roadmap
-
-- [x] Keyword, embedding and hybrid search
-- [x] Reranker trained on ESCI labels
-- [x] Shopping assistant with search and product-detail tools
-- [x] Conversation log, ratings and A/B testing
-- [ ] Embedding model trained on its own search mistakes
-- [x] Conversation tests with the live model
-- [ ] Three runs per conversation, to measure consistency
 
 ## Acknowledgements
 
