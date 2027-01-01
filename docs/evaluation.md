@@ -129,6 +129,20 @@ every product. Running it on the search node took 112 ms per search, against 385
 **Title-only ranking for BM25.** Adding weights for bullet points, brand and colour changed nDCG on labelled products
 by +0.002 (95% interval 0.000 to +0.005) and lowered nDCG@10 in the full catalogue by 0.012. The simpler version was kept.
 
+## Rewriting queries
+
+Claude Haiku 5.5 rewrote every development query in two ways. Differences are against the normal hybrid search with the
+reranker, with 95% intervals:
+
+| Searching for | Recall@100 | nDCG@10 |
+|---|---:|---:|
+| The query with typos fixed | +0.015 [+0.010, +0.020] | +0.009 [+0.005, +0.012] |
+| The fixed query plus up to 4 likely title words | −0.030 [−0.040, −0.019] | −0.027 [−0.035, −0.019] |
+
+Fixing typos changed 227 of 2,122 queries, and recall@100 rose by 0.15 on those. Added words made the results worse. The
+search does not include typo correction: a model call takes seconds, and the assistant already writes its queries without
+typos. For a plain search box it would be worth adding, for example with a dictionary made from product titles.
+
 ## What did not help
 
 **Fine-tuned embeddings.** The embedding model was trained for four epochs on the training queries, with labelled
