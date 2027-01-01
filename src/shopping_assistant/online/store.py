@@ -1,4 +1,4 @@
-"""SQLite: every turn with its tool calls, clicks and ratings, and the carts and demo orders of the visitors."""
+"""SQLite: every turn with its tool calls, clicks and ratings, and the cart, memory and demo orders of each visitor."""
 
 import json
 import sqlite3
@@ -24,6 +24,7 @@ create table if not exists events (
     kind text not null check (kind in ('click', 'up', 'down')), product_id text, comment text
 );
 create table if not exists carts (visitor text primary key, lines text not null);
+create table if not exists memories (visitor text primary key, facts text not null);
 create table if not exists orders (
     id text primary key, visitor text not null, conversation text, at real not null, lines text not null
 );
@@ -67,6 +68,15 @@ class Store:
     def save_cart(self, visitor: str, lines: list[dict]):
         with self._db() as db:
             db.execute("replace into carts values (?, ?)", (visitor, json.dumps(lines, ensure_ascii=False)))
+
+    def memory(self, visitor: str) -> list[dict]:
+        with self._db() as db:
+            row = db.execute("select facts from memories where visitor = ?", (visitor,)).fetchone()
+        return json.loads(row["facts"]) if row else []
+
+    def save_memory(self, visitor: str, facts: list[dict]):
+        with self._db() as db:
+            db.execute("replace into memories values (?, ?)", (visitor, json.dumps(facts, ensure_ascii=False)))
 
     def order(self, visitor: str, conversation: str | None, lines: list[dict]) -> str:
         """Turn the cart into a demo order. Both happen or neither does."""

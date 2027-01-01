@@ -14,6 +14,7 @@ from ...esci import catalogue, judgements
 SCRIPTED = Path(__file__).with_name("scripted.json")
 SCRIPTED_HARD = Path(__file__).with_name("scripted_hard.json")
 SCRIPTED_CART = Path(__file__).with_name("scripted_cart.json")
+SCRIPTED_MEMORY = Path(__file__).with_name("scripted_memory.json")
 HARD_SHOPPERS = Path(__file__).with_name("hard_shoppers.json")  # ESCI query ids, chosen from hard_queries.py
 
 
@@ -33,6 +34,8 @@ class Case:
     # [message number, position in the reply], both from 0.
     cart: tuple | None = None
     checkout: bool | None = None  # must (or must not) have opened the checkout
+    start_memory: tuple[str, ...] = ()  # facts saved on an earlier visit
+    memory: tuple[str, ...] | None = None  # one pattern for each fact that must be saved after the chat, and no others
     group: str = "basic"
     style: str = "cooperative"  # simulated: how the shopper behaves
     first_need: str | None = None  # simulated: what the shopper asks for before changing their mind

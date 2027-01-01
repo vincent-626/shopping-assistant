@@ -122,13 +122,14 @@ def test_failed_turn_undoes_the_cart_and_keeps_the_note():
     a = assistant(
         call("search_products", **SEARCH),
         call("set_cart_quantity", product_id="B000000001", quantity=1),
+        call("remember", text="Likes red", replaces=None),
         RuntimeError("down"),
         text("Hi"),
     )
     a.note("Something happened")
     with pytest.raises(RuntimeError):
         a.send("one red shoe")
-    assert a.toolbox.cart.lines() == [] and a.messages == []
+    assert a.toolbox.cart.lines() == a.toolbox.memory.facts() == a.messages == []
     a.send("hello")
     assert a.client.requests[-1]["input"][0] == {"role": "developer", "content": "Something happened"}
     assert a.notes == []
@@ -136,5 +137,27 @@ def test_failed_turn_undoes_the_cart_and_keeps_the_note():
 
 def test_the_assistant_has_no_tool_to_order():
     assert {d["name"] for d in definitions()} == {
-        "search_products", "product_details", "set_cart_quantity", "view_cart", "open_checkout",
+        "search_products", "product_details", "set_cart_quantity", "view_cart", "open_checkout", "remember", "forget",
     }  # fmt: skip
+
+
+def test_memory_is_saved_corrected_and_deleted():
+    a = assistant(
+        call("remember", text="Wears size 10", replaces=None),
+        call("remember", text="Likes red", replaces=None),
+        call("remember", text="Wears size 11", replaces=1),
+        call("forget", fact_id=2),
+        text("Done"),
+    )
+    assert a.send("...").memory == [{"id": 1, "text": "Wears size 11"}]
+
+
+@pytest.mark.parametrize("secret", ["Card 4111 1111 1111 1111", "Card 4111-1111-1111-1111", "me@shop.example", ""])
+def test_secrets_are_never_saved(secret):
+    turn = assistant(call("remember", text=secret, replaces=None), text("Sorry")).send("x")
+    assert turn.steps[0]["error"] and turn.memory == []
+
+
+def test_ordinary_numbers_can_be_saved():
+    fact = "Window is 120 x 140 cm, door is 200 x 90 cm"
+    assert assistant(call("remember", text=fact, replaces=None), text("Ok")).send("x").memory[0]["text"] == fact

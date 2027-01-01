@@ -103,6 +103,22 @@ def test_model_hears_about_cart_changes_on_the_page(chat, tmp_path):
     assert notes == [online.CART_CHANGED, online.ORDERED]
 
 
+def test_memory_lasts_between_chats_and_can_be_deleted(tmp_path, monkeypatch):
+    monkeypatch.setattr(online, "Search", lambda system: FakeSearch())
+    fake = FakeClient(call("remember", text="Wears size 11", replaces=None), text("Noted."), text("Hi"), text("Bye"))
+    client = TestClient(online.create_app(Store(tmp_path / "log.db"), lambda: fake))
+    me = {"visitor": VISITOR}
+    assert say(client, "I wear size 11").json()["memory"] == [{"id": 1, "text": "Wears size 11"}]
+    cid = say(client, "hello again").json()["conversation"]  # a new chat
+    note = fake.requests[-1]["input"][0]
+    assert note["role"] == "user" and "Wears size 11" in note["content"]
+    assert client.post("/api/memory", json={"visitor": "someone-else"}).json() == []
+    assert client.post("/api/memory/forget", json={**me, "fact_id": 1}).json() == []
+    assert client.post("/api/memory/forget", json={**me, "fact_id": 1}).status_code == 404
+    assert say(client, "bye", conversation=cid).json()["memory"] == []
+    assert "about me: []" in fake.requests[-1]["input"][-2]["content"]
+
+
 def test_page_is_served(chat):
     assert "Shopping assistant" in chat()[0].get("/").text
 

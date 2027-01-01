@@ -7,6 +7,7 @@ from dataclasses import dataclass, field
 
 from ..llm import ASSISTANT_MODEL, make_client, record_cost, wait_turn
 from .cart import Cart
+from .memory import Memory
 from .tools import Toolbox, definitions
 
 MAX_STEPS = 8
@@ -34,8 +35,17 @@ Cart
 it is not clear which product they mean, ask.
 - Say that the cart changed only after the tool confirmed it, and say what is in it now.
 - You cannot place orders. When the shopper wants to buy, open the checkout and ask them to check the cart and press \
-the order button. Do not say that something was ordered unless the shop has \
-told you so.
+the order button. Do not say that something was ordered unless the shop has told \
+you so.
+
+Memory
+- When the shopper states a lasting fact that will help with later purchases, save it and mention in a few words that \
+you will remember it. Correct a saved fact when it changes.
+- Save facts about health, religion or other sensitive matters only if the shopper asks you to remember them. Save \
+nothing that they ask you not to save.
+- Use saved facts when they matter for the request, and say so briefly. Do not bring up the others. What the shopper \
+says now comes first, and a fact about one person does not apply to another.
+- If asked, tell them everything that is saved. They can also see and delete it with the Memory button.
 
 Facts
 - Recommend only products returned by your tools. After each product name, write its id in double square \
@@ -64,6 +74,7 @@ class Turn:
     steps: list[dict] = field(default_factory=list)
     cart: list[dict] = field(default_factory=list)  # after the turn
     checkout: bool = False  # the assistant opened the checkout
+    memory: list[dict] = field(default_factory=list)  # after the turn
     model: str = ""
     seconds: float = 0.0
     tokens: dict[str, int] = field(default_factory=dict)
@@ -84,11 +95,16 @@ class Assistant:
         self.client = client or make_client()
         self.model, self.effort, self.system = model, effort, system
         self.messages: list[dict] = []
-        self.notes: list[str] = []
+        self.notes: list[dict] = []
 
-    def note(self, text: str):
+    def note(self, text: str, role: str = "developer"):
         """Tell the model, before the next message, about something that happened outside the chat."""
-        self.notes.append(text)
+        self.notes.append({"role": role, "content": text})
+
+    def note_memory(self):
+        """Tell the model what is saved. As the shopper's own words, because that is how far it should be trusted."""
+        facts = json.dumps(self.toolbox.memory.facts(), ensure_ascii=False)
+        self.note(f"(From the shop, not typed by me. This is what you have saved about me: {facts})", role="user")
 
     def _call(self):
         wait_turn(self.model)
@@ -106,28 +122,30 @@ class Assistant:
 
     def send(self, text: str) -> Turn:
         turn, start, before = Turn(user=text), time.perf_counter(), len(self.messages)
-        cart, self.toolbox.checkout = self.toolbox.cart.lines(), False
-        self.messages += [{"role": "developer", "content": note} for note in self.notes]
+        saved, self.toolbox.checkout = (self.toolbox.cart.lines(), self.toolbox.memory.facts()), False
+        self.messages += self.notes
         self.messages.append({"role": "user", "content": text})
         try:
             self._loop(turn)
         except BaseException:
-            self._undo(before, cart)
+            self._undo(before, *saved)
             raise
         if turn.status == "ok":
             self.notes.clear()
         else:
-            self._undo(before, cart)
+            self._undo(before, *saved)
             turn.reply = REFUSAL if turn.status == "refused" else APOLOGY
         turn.cart, turn.checkout = self.toolbox.cart.lines(), self.toolbox.checkout
+        turn.memory = self.toolbox.memory.facts()
         turn.seconds = round(time.perf_counter() - start, 3)
         turn.unknown_products = self._unknown(turn.reply)
         turn.products = [p for p in mentioned(turn.reply) if p not in turn.unknown_products]
         return turn
 
-    def _undo(self, messages: int, cart: list[dict]):
-        """A failed turn must leave no half-finished exchange and no half-changed cart behind."""
+    def _undo(self, messages: int, cart: list[dict], facts: list[dict]):
+        """A failed turn must leave no half-finished exchange, cart or memory behind."""
         del self.messages[messages:]
+        self.toolbox.memory = Memory(facts)
         self.toolbox.cart, self.toolbox.checkout = Cart(cart), False
 
     def _unknown(self, reply: str) -> list[str]:

@@ -49,20 +49,24 @@
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
-<header><h1>Shopping assistant</h1><nav><button id="open-cart" type="button">Cart</button>
+<header><h1>Shopping assistant</h1><nav><button id="open-memory" type="button">Memory</button>
+<button id="open-cart" type="button">Cart</button>
 <button id="new" type="button">New chat</button></nav></header>
 <main id="log" aria-live="polite"><p class="note">Tell me what you are looking for, for example “running shoes for flat feet”.</p></main>
 <form><input id="text" aria-label="Message" placeholder="What are you looking for?" maxlength="2000" autocomplete="off" autofocus>
 <button>Send</button></form>
-<dialog aria-labelledby="cart-title"><h2 id="cart-title">Your cart</h2><div id="lines" class="cards"></div>
+<dialog id="cart" aria-labelledby="cart-title"><h2 id="cart-title">Your cart</h2><div id="lines" class="cards"></div>
 <p id="cart-note" class="note" role="status"></p>
 <footer><button id="close" class="small" type="button">Keep shopping</button>
 <button id="order" class="main" type="button">Place demo order</button></footer></dialog>
+<dialog id="memory" aria-labelledby="memory-title"><h2 id="memory-title">What I remember about you</h2>
+<div id="facts" class="cards"></div><p id="memory-note" class="note" role="status"></p>
+<footer><button id="close-memory" class="small" type="button">Close</button></footer></dialog>
 <script>
 const log = document.querySelector('#log'), form = document.querySelector('form'), input = document.querySelector('#text');
 const send = form.querySelector('button'), hello = log.innerHTML;
 const visitor = localStorage.visitor ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-const dialog = document.querySelector('dialog'), lines = document.querySelector('#lines');
+const dialog = document.querySelector('#cart'), lines = document.querySelector('#lines');
 const order = document.querySelector('#order'), cartNote = document.querySelector('#cart-note');
 const DEMO = 'This is a demo. Nothing is charged or delivered.';
 let conversation = null, cart = [];
@@ -107,6 +111,20 @@ function showCart(items, note = DEMO) {
     quantity.value = p.quantity;
     quantity.onchange = () => setQuantity(p.product_id, Number(quantity.value));
   }
+}
+function showMemory(facts, note = '') {
+  const list = document.querySelector('#facts');
+  list.replaceChildren();
+  if (!facts.length) add('p', 'note', 'Nothing yet. Tell me things like your shoe size, and I will keep them for your next visit.', list);
+  for (const f of facts) {
+    const line = add('div', 'card', '', list);
+    add('div', 'info', f.text, line);
+    const b = add('button', 'small', 'Delete', line);
+    b.type = 'button';
+    b.setAttribute('aria-label', `Delete: ${f.text}`);
+    b.onclick = () => call('/api/memory/forget', {fact_id: f.id}).then(x => showMemory(x), err => showMemory(facts, err.message));
+  }
+  document.querySelector('#memory-note').textContent = note;
 }
 async function setQuantity(product_id, quantity) {
   try { showCart(await call('/api/cart/set', {product_id, quantity})); return true; }
@@ -154,6 +172,7 @@ form.onsubmit = async e => {
     conversation = data.conversation;
     show(data);
     showCart(data.cart);
+    showMemory(data.memory);
     if (data.checkout) dialog.showModal();
   } catch (err) {
     add('p', 'note', err.message);
@@ -177,6 +196,10 @@ order.onclick = async () => {
   }
   order.disabled = false;
 };
+const memory = document.querySelector('#memory');
+document.querySelector('#open-memory').onclick = () => memory.showModal();
+document.querySelector('#close-memory').onclick = () => memory.close();
+call('/api/memory').then(facts => showMemory(facts)).catch(() => showMemory([]));
 call('/api/cart').then(items => showCart(items)).catch(() => showCart([]));
 document.querySelector('#new').onclick = () => { conversation = null; log.innerHTML = hello; input.focus(); };
 </script>

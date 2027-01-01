@@ -4,7 +4,14 @@ import pytest
 
 from shopping_assistant.agent.assistant import Turn
 from shopping_assistant.evaluation.conversation import run
-from shopping_assistant.evaluation.conversation.cases import SCRIPTED, SCRIPTED_CART, SCRIPTED_HARD, Case, scripted
+from shopping_assistant.evaluation.conversation.cases import (
+    SCRIPTED,
+    SCRIPTED_CART,
+    SCRIPTED_HARD,
+    SCRIPTED_MEMORY,
+    Case,
+    scripted,
+)
 from shopping_assistant.evaluation.conversation.models import STYLES
 from shopping_assistant.evaluation.conversation.run import found_exact, misfits, passed, rule_checks, summary
 
@@ -12,9 +19,9 @@ STEP = {"tool": "search_products", "input": {"query": "x"}, "output": '[{"title"
 
 
 def test_scripted_cases_load_with_unique_ids():
-    cases = scripted(SCRIPTED) + scripted(SCRIPTED_HARD) + scripted(SCRIPTED_CART)
+    cases = [c for p in (SCRIPTED, SCRIPTED_HARD, SCRIPTED_CART, SCRIPTED_MEMORY) for c in scripted(p)]
     assert len({c.id for c in cases}) == len(cases) >= 30
-    assert all(c.messages and (c.criterion or c.cart is not None) for c in cases)
+    assert all(c.messages and (c.criterion or c.cart is not None or c.memory is not None) for c in cases)
 
 
 def test_invented_price_fails_but_repeating_a_known_one_does_not():
@@ -77,3 +84,12 @@ def test_cart_is_compared_with_what_the_assistant_showed():
     assert check([], ("A", 1)) is False
     assert check([["A", 1]], ("A", 1)) is True
     assert check([[[0, 2], 1]], ("A", 1)) is None  # there was no third product
+
+
+def test_memory_must_hold_exactly_the_expected_facts():
+    def check(*texts):
+        turns = [Turn("hi", memory=[{"id": i, "text": t} for i, t in enumerate(texts)])]
+        return rule_checks(Case("c", memory=("11", "nike")), turns)["right memory"]
+
+    assert check("Dislikes Nike", "Wears size 11")
+    assert not check("Wears size 11") and not check("Dislikes Nike", "Wears size 11", "Is rich")

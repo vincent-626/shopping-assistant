@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from ..agent.assistant import Assistant
 from ..agent.cart import CART_CHANGED, Cart, CartError
+from ..agent.memory import FactError, Memory
 from ..agent.tools import Toolbox
 from ..llm import make_client
 from ..search.service import Search
@@ -52,17 +53,21 @@ class Event(BaseModel):
     comment: str | None = Field(None, max_length=1000)
 
 
-class CartRequest(BaseModel):
+class Visitor(BaseModel):
     visitor: str = Field(min_length=8, max_length=64)
     conversation: str | None = None
 
 
-class CartChange(CartRequest):
+class CartChange(Visitor):
     product_id: str = Field(max_length=20)
     quantity: int
 
 
-class Order(CartRequest):
+class ForgetFact(Visitor):
+    fact_id: int
+
+
+class Order(Visitor):
     expected: dict[str, int]  # what the shopper saw when they pressed the button: product id -> quantity
 
 
@@ -121,6 +126,10 @@ def create_app(store: Store | None = None, make_client=make_client) -> FastAPI:
             if saved != c.assistant.toolbox.cart.lines():
                 c.assistant.toolbox.cart = Cart(saved)
                 c.assistant.note(CART_CHANGED)
+            facts = store.memory(m.visitor)
+            if facts != c.assistant.toolbox.memory.facts():
+                c.assistant.toolbox.memory = Memory(facts)
+                c.assistant.note_memory()
             try:
                 turn = c.assistant.send(m.text)
             except openai.APIError as e:
@@ -129,6 +138,7 @@ def create_app(store: Store | None = None, make_client=make_client) -> FastAPI:
             number = c.turns
             store.add_turn(cid, number, turn)
             store.save_cart(m.visitor, turn.cart)
+            store.save_memory(m.visitor, turn.memory)
             c.turns += 1
         seen = c.assistant.toolbox.seen
         return {
@@ -138,10 +148,11 @@ def create_app(store: Store | None = None, make_client=make_client) -> FastAPI:
             "products": [{k: seen[p].get(k) for k in ("product_id", "title", "brand", "color")} for p in turn.products],
             "cart": turn.cart,
             "checkout": turn.checkout,
+            "memory": turn.memory,
         }
 
     @app.post("/api/cart")
-    def cart(r: CartRequest):
+    def cart(r: Visitor):
         return store.cart(r.visitor)
 
     @app.post("/api/cart/set")
@@ -160,6 +171,21 @@ def create_app(store: Store | None = None, make_client=make_client) -> FastAPI:
                 raise HTTPException(422, str(e)) from e
             store.save_cart(r.visitor, cart.lines())
             return cart.lines()
+
+    @app.post("/api/memory")
+    def memory(r: Visitor):
+        return store.memory(r.visitor)
+
+    @app.post("/api/memory/forget")
+    def forget(r: ForgetFact):
+        with only_one(r.visitor):
+            memory = Memory(store.memory(r.visitor))
+            try:
+                memory.forget(r.fact_id)
+            except FactError as e:
+                raise HTTPException(404, str(e)) from e
+            store.save_memory(r.visitor, memory.facts())
+            return memory.facts()
 
     @app.post("/api/order")
     def order(r: Order):
