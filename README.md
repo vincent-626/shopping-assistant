@@ -1,4 +1,4 @@
-# ESCI Shopping Assistant
+# Shopping Assistant
 
 A conversational shopping assistant with its own product search, built on [Vespa](https://vespa.ai) and
 language models through [OpenRouter](https://openrouter.ai), and measured on
