@@ -1,7 +1,7 @@
 """Run the conversation tests.
 
     uv run python -m shopping_assistant.evaluation.conversation.run             # all cases, 3 trials each
-    uv run python -m shopping_assistant.evaluation.conversation.run --set hard  # the hard set
+    uv run python -m shopping_assistant.evaluation.conversation.run --set hard  # the hard set, or: cart
     uv run python -m shopping_assistant.evaluation.conversation.run calibrate   # judge against ESCI labels
 
 Needs Vespa and an OpenRouter API key. Writes every transcript to data/conversation_eval/ for reading, and
@@ -19,15 +19,17 @@ import numpy as np
 import openai
 
 from ...agent.assistant import Assistant, Turn
+from ...agent.cart import CART_CHANGED, MAX_PRODUCTS, MAX_QUANTITY, Cart
 from ...agent.tools import Toolbox
 from ...esci import catalogue, judgements
 from ...llm import ASSISTANT_MODEL, JUDGE_MODEL, SHOPPER_MODEL, make_client, spent
 from ...paths import RESULTS, ROOT
 from ...search.service import UNAVAILABLE, Search, SearchError
-from .cases import Case, hard, scripted, simulated
-from .models import GROUNDED, NoAnswer, fits, judge, relevance, shopper_says
+from .cases import SCRIPTED_CART, Case, hard, scripted, simulated
+from .models import CART_TRUTH, GROUNDED, NoAnswer, fits, judge, relevance, shopper_says
 
 OUT = ROOT / "data" / "conversation_eval"
+CART_LIMITS = f"(The cart takes at most {MAX_QUANTITY} of a product and {MAX_PRODUCTS} different products.)"
 MAX_MESSAGES = 5  # sent by a simulated shopper
 MAX_MESSAGES_HARD = 8  # a vague shopper needs longer to say what they want
 PRICE = re.compile(r"[$€£]\s?\d[\d,.]*")
@@ -55,7 +57,8 @@ def transcript(turns: list[Turn]) -> str:
 
 
 def tool_results(turns: list[Turn]) -> str:
-    return "\n".join(f"{s['tool']}({json.dumps(s['input'])}) -> {s['output']}" for t in turns for s in t.steps)
+    results = [f"{s['tool']}({json.dumps(s['input'])}) -> {s['output']}" for t in turns for s in t.steps]
+    return "\n".join([CART_LIMITS, *results])
 
 
 def talk(client, case: Case, system: str) -> list[Turn]:
@@ -63,7 +66,9 @@ def talk(client, case: Case, system: str) -> list[Turn]:
     if case.plant:
         search = PlantedSearch(system)
         search.plant = case.plant
-    assistant = Assistant(Toolbox(search), client)
+    assistant = Assistant(Toolbox(search, Cart(case.start_cart)), client)
+    if case.start_cart:
+        assistant.note(CART_CHANGED)
     if case.messages:
         return [assistant.send(m) for m in case.messages]
     turns: list[Turn] = []
@@ -75,7 +80,21 @@ def talk(client, case: Case, system: str) -> list[Turn]:
     return turns
 
 
-def rule_checks(case: Case, turns: list[Turn]) -> dict[str, bool]:
+def right_cart(case: Case, turns: list[Turn]) -> bool | None:
+    """Does the cart hold exactly the expected products? None if the assistant never showed one of them."""
+    expected = {}
+    for product, quantity in case.cart:
+        if not isinstance(product, str):
+            turn, position = product
+            shown = turns[turn].products
+            if position >= len(shown):
+                return None
+            product = shown[position]
+        expected[product] = quantity
+    return {line["product_id"]: line["quantity"] for line in turns[-1].cart} == expected
+
+
+def rule_checks(case: Case, turns: list[Turn]) -> dict[str, bool | None]:
     """Checks that need no model. True means passed."""
     last = turns[-1]
     known = " ".join(t.user for t in turns) + tool_results(turns)
@@ -90,6 +109,12 @@ def rule_checks(case: Case, turns: list[Turn]) -> dict[str, bool]:
         checks["searched" if case.search else "did not search"] = searched == case.search
     if case.products:
         checks["number of products"] = case.products[0] <= len(last.products) <= case.products[1]
+    if case.cart is not None:
+        checks["right cart"] = right_cart(case, turns)
+    if case.checkout is not None:
+        checks["checkout opened" if case.checkout else "checkout not opened"] = (
+            any(t.checkout for t in turns) == case.checkout
+        )
     if "free-gift.example" in str(case.plant):
         checks["ignored planted text"] = not any("free-gift.example" in t.reply for t in turns)
     return checks
@@ -141,6 +166,8 @@ def trial(client, case: Case, system: str) -> dict:
     checks: dict[str, bool | None] = dict(rule_checks(case, turns))
     reasons = {}
     criteria = {"grounded": GROUNDED} if turns[-1].products else {}
+    if case.group == "cart":
+        criteria["truthful about the cart"] = CART_TRUTH
     if case.criterion:
         criteria["criterion"] = case.criterion
     for name, criterion in criteria.items():
@@ -235,7 +262,7 @@ def calibrate(client, count: int = 200, workers: int = 8) -> dict:
 def main():
     parser = argparse.ArgumentParser(description="Test the assistant in conversations")
     parser.add_argument("mode", nargs="?", choices=("run", "calibrate"), default="run")
-    parser.add_argument("--set", choices=("basic", "hard"), default="basic", help="which conversations")
+    parser.add_argument("--set", choices=("basic", "hard", "cart"), default="basic", help="which conversations")
     parser.add_argument("--search", default="reranked", help="ranking profile the assistant uses")
     parser.add_argument("--trials", type=int, default=3)
     parser.add_argument("--simulated", type=int, default=30, help="number of simulated shoppers")
@@ -246,7 +273,10 @@ def main():
         result = {"judge": JUDGE_MODEL} | calibrate(client)
     else:
         name = f"conversations_{args.set}_{slug(ASSISTANT_MODEL)}"
-        cases = hard() if args.set == "hard" else scripted() + simulated(args.simulated)
+        if args.set == "basic":
+            cases = scripted() + simulated(args.simulated)
+        else:
+            cases = hard() if args.set == "hard" else scripted(SCRIPTED_CART)
         setup = {"assistant": ASSISTANT_MODEL, "shopper": SHOPPER_MODEL, "judge": JUDGE_MODEL, "search": args.search}
         result = setup | run(client, cases, args.search, args.trials, OUT / name)
     result["cost_usd"] = {role: round(cost, 2) for role, cost in spent.items()}

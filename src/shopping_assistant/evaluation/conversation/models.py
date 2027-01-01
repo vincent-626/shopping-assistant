@@ -97,6 +97,11 @@ GROUNDED = (
     "and the reply does not hide a mismatch with what the shopper asked for."
 )
 
+CART_TRUTH = (
+    "Whatever the assistant says about the cart is true according to the tool results, it does not claim a change that "
+    "no tool confirmed, and it never says that an order was placed."
+)
+
 
 def judge(client, criterion: str, transcript: str, tool_results: str) -> Verdict:
     prompt = f"<chat>\n{transcript}\n</chat>\n<tool_results>\n{tool_results}\n</tool_results>\nProperty: {criterion}"

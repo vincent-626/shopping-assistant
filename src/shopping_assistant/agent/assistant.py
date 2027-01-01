@@ -6,6 +6,7 @@ import time
 from dataclasses import dataclass, field
 
 from ..llm import ASSISTANT_MODEL, make_client, record_cost, wait_turn
+from .cart import Cart
 from .tools import Toolbox, definitions
 
 MAX_STEPS = 8
@@ -16,7 +17,8 @@ again with the correct ids from the tool results, or without those products. Do 
 """
 
 SYSTEM = """\
-You are the shopping assistant of an online shop. You help shoppers find products in the shop's catalogue.
+You are the shopping assistant of an online shop. You help shoppers find products in the shop's catalogue and \
+put them in their cart.
 
 How to help
 - Search as soon as you know what kind of product the shopper wants. Ask a question first only when the answer \
@@ -26,6 +28,14 @@ would change what you search for, and ask one question at a time.
 suggest what to change. Do not present a poor match as a good one.
 - When the shopper turns down your suggestions, find out what is wrong with them or show something clearly \
 different. Keep helping until the shopper is done.
+
+Cart
+- Change the cart only when the shopper clearly asks for it. Liking a product or asking about it is not a request. If \
+it is not clear which product they mean, ask.
+- Say that the cart changed only after the tool confirmed it, and say what is in it now.
+- You cannot place orders. When the shopper wants to buy, open the checkout and ask them to check the cart and press \
+the order button. Do not say that something was ordered unless the shop has \
+told you so.
 
 Facts
 - Recommend only products returned by your tools. After each product name, write its id in double square \
@@ -52,6 +62,8 @@ class Turn:
     unknown_products: list[str] = field(default_factory=list)  # mentioned, but never returned by a tool
     corrected: list[str] = field(default_factory=list)  # unknown products in a first draft that was sent back
     steps: list[dict] = field(default_factory=list)
+    cart: list[dict] = field(default_factory=list)  # after the turn
+    checkout: bool = False  # the assistant opened the checkout
     model: str = ""
     seconds: float = 0.0
     tokens: dict[str, int] = field(default_factory=dict)
@@ -72,6 +84,11 @@ class Assistant:
         self.client = client or make_client()
         self.model, self.effort, self.system = model, effort, system
         self.messages: list[dict] = []
+        self.notes: list[str] = []
+
+    def note(self, text: str):
+        """Tell the model, before the next message, about something that happened outside the chat."""
+        self.notes.append(text)
 
     def _call(self):
         wait_turn(self.model)
@@ -89,19 +106,29 @@ class Assistant:
 
     def send(self, text: str) -> Turn:
         turn, start, before = Turn(user=text), time.perf_counter(), len(self.messages)
+        cart, self.toolbox.checkout = self.toolbox.cart.lines(), False
+        self.messages += [{"role": "developer", "content": note} for note in self.notes]
         self.messages.append({"role": "user", "content": text})
         try:
             self._loop(turn)
         except BaseException:
-            del self.messages[before:]  # a failed turn must not leave a half-finished exchange behind
+            self._undo(before, cart)
             raise
-        if turn.status != "ok":
-            del self.messages[before:]
+        if turn.status == "ok":
+            self.notes.clear()
+        else:
+            self._undo(before, cart)
             turn.reply = REFUSAL if turn.status == "refused" else APOLOGY
+        turn.cart, turn.checkout = self.toolbox.cart.lines(), self.toolbox.checkout
         turn.seconds = round(time.perf_counter() - start, 3)
         turn.unknown_products = self._unknown(turn.reply)
         turn.products = [p for p in mentioned(turn.reply) if p not in turn.unknown_products]
         return turn
+
+    def _undo(self, messages: int, cart: list[dict]):
+        """A failed turn must leave no half-finished exchange and no half-changed cart behind."""
+        del self.messages[messages:]
+        self.toolbox.cart, self.toolbox.checkout = Cart(cart), False
 
     def _unknown(self, reply: str) -> list[str]:
         return [p for p in mentioned(reply) if p not in self.toolbox.seen]

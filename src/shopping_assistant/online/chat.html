@@ -18,14 +18,27 @@
     padding: .6rem .9rem; border-radius: 1rem 1rem .25rem 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   .reply { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; }
   .cards { display: grid; gap: .5rem; margin-top: .75rem; white-space: normal; }
-  .card { text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: .75rem;
-    padding: .75rem .9rem; font: inherit; color: inherit; cursor: pointer; }
+  .card { display: flex; align-items: center; gap: .75rem; background: var(--card); border: 1px solid var(--line);
+    border-radius: .75rem; padding: .75rem .9rem; }
   .card:hover { border-color: var(--accent); }
+  .info { flex: 1; min-width: 0; text-align: left; background: none; border: 0; padding: 0; font: inherit; color: inherit;
+    cursor: pointer; }
   .card small, .note { color: var(--soft); }
   .card span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  .card[aria-expanded="true"] span { -webkit-line-clamp: none; }
+  .info[aria-expanded="true"] span { -webkit-line-clamp: none; }
   .rate { margin-top: .5rem; display: flex; gap: .5rem; }
-  .rate button, header button { background: none; border: 1px solid var(--line); border-radius: .5rem; color: var(--soft);
+  nav { display: flex; gap: .5rem; }
+  dialog { width: min(34rem, calc(100vw - 2rem)); max-height: 85dvh; border: 1px solid var(--line); border-radius: 1rem;
+    padding: 1.25rem; background: var(--bg); color: inherit; }
+  dialog::backdrop { background: #0008; }
+  dialog h2 { font-size: 1.05rem; margin: 0 0 .75rem; }
+  dialog .cards { margin: 0 0 1rem; }
+  dialog footer { display: flex; justify-content: space-between; gap: .5rem; }
+  select { font: inherit; padding: .3rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--card);
+    color: inherit; }
+  .main { font: inherit; padding: .7rem 1.1rem; border: 0; border-radius: .75rem; background: var(--accent);
+    color: var(--on-accent); cursor: pointer; }
+  .small, .rate button, header button { background: none; border: 1px solid var(--line); border-radius: .5rem; color: var(--soft);
     font: inherit; font-size: .85rem; padding: .35rem .7rem; cursor: pointer; }
   .rate button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
   form { display: flex; gap: .5rem; }
@@ -36,15 +49,23 @@
   button:disabled { opacity: .5; cursor: default; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
-<header><h1>Shopping assistant</h1><button id="new" type="button">New chat</button></header>
+<header><h1>Shopping assistant</h1><nav><button id="open-cart" type="button">Cart</button>
+<button id="new" type="button">New chat</button></nav></header>
 <main id="log" aria-live="polite"><p class="note">Tell me what you are looking for, for example “running shoes for flat feet”.</p></main>
 <form><input id="text" aria-label="Message" placeholder="What are you looking for?" maxlength="2000" autocomplete="off" autofocus>
 <button>Send</button></form>
+<dialog aria-labelledby="cart-title"><h2 id="cart-title">Your cart</h2><div id="lines" class="cards"></div>
+<p id="cart-note" class="note" role="status"></p>
+<footer><button id="close" class="small" type="button">Keep shopping</button>
+<button id="order" class="main" type="button">Place demo order</button></footer></dialog>
 <script>
 const log = document.querySelector('#log'), form = document.querySelector('form'), input = document.querySelector('#text');
 const send = form.querySelector('button'), hello = log.innerHTML;
 const visitor = localStorage.visitor ??= Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('');
-let conversation = null;
+const dialog = document.querySelector('dialog'), lines = document.querySelector('#lines');
+const order = document.querySelector('#order'), cartNote = document.querySelector('#cart-note');
+const DEMO = 'This is a demo. Nothing is charged or delivered.';
+let conversation = null, cart = [];
 
 const post = (path, body) => fetch(path, {method: 'POST', headers: {'content-type': 'application/json'},
   body: JSON.stringify({visitor, conversation, ...body})});
@@ -55,20 +76,56 @@ function add(tag, className, text, parent = log) {
   parent.append(el);
   return el;
 }
+async function call(path, body = {}) {
+  const r = await post(path, body), data = await r.json();
+  if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'That did not work. Please try again.');
+  return data;
+}
+function info(p, title, parent) {
+  const el = add('button', 'info', '', parent);
+  el.type = 'button';
+  el.setAttribute('aria-expanded', 'false');
+  add('span', '', title, el);
+  add('small', '', [p.brand, p.color].filter(Boolean).join(' · '), el);
+  el.onclick = () => el.setAttribute('aria-expanded', String(el.getAttribute('aria-expanded') !== 'true'));
+  return el;
+}
+function showCart(items, note = DEMO) {
+  cart = items;
+  const count = cart.reduce((n, p) => n + p.quantity, 0);
+  document.querySelector('#open-cart').textContent = count ? `Cart (${count})` : 'Cart';
+  order.hidden = !count;
+  cartNote.textContent = note;
+  lines.replaceChildren();
+  if (!count) add('p', 'note', 'Your cart is empty.', lines);
+  for (const p of cart) {
+    const line = add('div', 'card', '', lines);
+    info(p, p.title, line);
+    const quantity = add('select', '', '', line);
+    quantity.setAttribute('aria-label', `Quantity of ${p.title}`);
+    for (let n = 0; n <= 10; n++) add('option', '', n ? String(n) : 'Remove', quantity).value = n;
+    quantity.value = p.quantity;
+    quantity.onchange = () => setQuantity(p.product_id, Number(quantity.value));
+  }
+}
+async function setQuantity(product_id, quantity) {
+  try { showCart(await call('/api/cart/set', {product_id, quantity})); return true; }
+  catch (err) { showCart(cart, err.message); return false; }
+}
 function show(data) {
   const names = Object.fromEntries(data.products.map((p, i) => [p.product_id, i + 1]));
   const reply = add('div', 'reply', data.reply.replace(/\s*\[\[([A-Z0-9]{10})\]\]/g, (_, id) => names[id] ? ` (${names[id]})` : ''));
   const cards = add('div', 'cards', '', reply);
   data.products.forEach((p, i) => {
-    const card = add('button', 'card', '', cards);
-    card.type = 'button';
-    card.setAttribute('aria-expanded', 'false');
-    add('span', '', `${i + 1}. ${p.title}`, card);
-    add('small', '', [p.brand, p.color].filter(Boolean).join(' · '), card);
-    card.onclick = () => {
-      const open = card.getAttribute('aria-expanded') === 'true';
-      card.setAttribute('aria-expanded', String(!open));
-      if (!card.dataset.sent) { card.dataset.sent = 1; post('/api/event', {turn: data.turn, kind: 'click', product_id: p.product_id}); }
+    const card = add('div', 'card', '', cards);
+    info(p, `${i + 1}. ${p.title}`, card).addEventListener('click', () =>
+      post('/api/event', {turn: data.turn, kind: 'click', product_id: p.product_id}), {once: true});
+    const put = add('button', 'small', 'Add to cart', card);
+    put.type = 'button';
+    put.onclick = async () => {
+      const now = cart.find(x => x.product_id === p.product_id)?.quantity ?? 0;
+      if (await setQuantity(p.product_id, now + 1)) put.textContent = 'Added';
+      else dialog.showModal();
     };
   });
   const rate = add('div', 'rate', '', reply);
@@ -93,11 +150,11 @@ form.onsubmit = async e => {
   const wait = add('p', 'note', 'Looking…');
   log.scrollTop = log.scrollHeight;
   try {
-    const r = await post('/api/chat', {text});
-    const data = await r.json();
-    if (!r.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'That message could not be sent.');
+    const data = await call('/api/chat', {text});
     conversation = data.conversation;
     show(data);
+    showCart(data.cart);
+    if (data.checkout) dialog.showModal();
   } catch (err) {
     add('p', 'note', err.message);
     input.value = text;
@@ -107,6 +164,20 @@ form.onsubmit = async e => {
   log.scrollTop = log.scrollHeight;
   input.focus();
 };
+document.querySelector('#open-cart').onclick = () => dialog.showModal();
+document.querySelector('#close').onclick = () => dialog.close();
+order.onclick = async () => {
+  order.disabled = true;
+  try {
+    const expected = Object.fromEntries(cart.map(p => [p.product_id, p.quantity]));
+    const done = await call('/api/order', {expected});
+    showCart([], `Demo order ${done.order} placed. Nothing was charged and nothing will be delivered.`);
+  } catch (err) {
+    showCart(await call('/api/cart').catch(() => cart), err.message);
+  }
+  order.disabled = false;
+};
+call('/api/cart').then(items => showCart(items)).catch(() => showCart([]));
 document.querySelector('#new').onclick = () => { conversation = null; log.innerHTML = hello; input.focus(); };
 </script>
 </html>

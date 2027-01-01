@@ -87,3 +87,54 @@ def test_tool_schemas_fit_strict_mode():
         schema = tool["parameters"]
         assert tool["strict"] and schema["additionalProperties"] is False
         assert set(schema["required"]) == set(schema["properties"])
+
+
+def test_cart_is_set_not_added_to_and_reported():
+    a = assistant(
+        call("search_products", **SEARCH),
+        call("set_cart_quantity", product_id="B000000001", quantity=2),
+        call("set_cart_quantity", product_id="B000000001", quantity=2),
+        call("open_checkout"),
+        text("Please check your cart."),
+    )
+    turn = a.send("two red shoes, and check out")
+    assert [(p["product_id"], p["quantity"]) for p in turn.cart] == [("B000000001", 2)]
+    assert turn.checkout and not any(s["error"] for s in turn.steps)
+    a.client.queue.append(text("Bye"))
+    assert not a.send("thanks").checkout
+
+
+@pytest.mark.parametrize(
+    "tool, arguments",
+    [
+        ("set_cart_quantity", {"product_id": "B999999999", "quantity": 1}),  # never seen
+        ("set_cart_quantity", {"product_id": "B000000001", "quantity": 500}),
+        ("set_cart_quantity", {"product_id": "B000000001", "quantity": 0}),  # not in the cart
+        ("open_checkout", {}),  # empty
+    ],
+)
+def test_impossible_cart_changes_are_refused(tool, arguments):
+    turn = assistant(call("search_products", **SEARCH), call(tool, **arguments), text("Sorry")).send("x")
+    assert turn.steps[1]["error"] and turn.cart == [] and not turn.checkout
+
+
+def test_failed_turn_undoes_the_cart_and_keeps_the_note():
+    a = assistant(
+        call("search_products", **SEARCH),
+        call("set_cart_quantity", product_id="B000000001", quantity=1),
+        RuntimeError("down"),
+        text("Hi"),
+    )
+    a.note("Something happened")
+    with pytest.raises(RuntimeError):
+        a.send("one red shoe")
+    assert a.toolbox.cart.lines() == [] and a.messages == []
+    a.send("hello")
+    assert a.client.requests[-1]["input"][0] == {"role": "developer", "content": "Something happened"}
+    assert a.notes == []
+
+
+def test_the_assistant_has_no_tool_to_order():
+    assert {d["name"] for d in definitions()} == {
+        "search_products", "product_details", "set_cart_quantity", "view_cart", "open_checkout",
+    }  # fmt: skip

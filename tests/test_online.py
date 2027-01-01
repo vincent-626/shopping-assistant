@@ -62,6 +62,47 @@ def test_model_outage_is_a_503_and_the_chat_continues(chat):
     assert say(client, "hello?", conversation=cid).json()["reply"] == "Back again"
 
 
+def test_cart_is_shared_by_page_and_chat_and_only_the_page_orders(chat):
+    client, store = chat(
+        call("search_products", **SEARCH),
+        call("set_cart_quantity", product_id="B000000001", quantity=1),
+        text("It is in your cart."),
+        text("You have three."),
+        text("Thanks for the order."),
+    )
+    me = {"visitor": VISITOR}
+    first = say(client, "add a red shoe").json()
+    me["conversation"] = first["conversation"]
+    assert first["cart"][0]["quantity"] == 1 and not first["checkout"]
+
+    change = {**me, "product_id": "B000000001", "quantity": 3}
+    assert client.post("/api/cart/set", json=change).json()[0]["quantity"] == 3
+    assert client.post("/api/cart/set", json={**change, "quantity": 11}).status_code == 422
+    assert client.post("/api/cart/set", json={**change, "product_id": "B999999999"}).status_code == 404
+    assert say(client, "what is in it?", conversation=me["conversation"]).json()["cart"][0]["quantity"] == 3
+
+    assert client.post("/api/order", json={**me, "expected": {"B000000001": 1}}).status_code == 409  # outdated page
+    number = client.post("/api/order", json={**me, "expected": {"B000000001": 3}}).json()["order"]
+    assert len(number) == 8 and client.post("/api/cart", json=me).json() == []
+    assert client.post("/api/order", json={**me, "expected": {}}).status_code == 409  # nothing to order
+    say(client, "done", conversation=me["conversation"])
+    assert client.post("/api/cart", json={"visitor": "someone-else"}).json() == []
+
+
+def test_model_hears_about_cart_changes_on_the_page(chat, tmp_path):
+    fake = FakeClient(call("search_products", **SEARCH), text("Try [[B000000001]]."), text("Ok"), text("Bye"))
+    client = TestClient(online.create_app(Store(tmp_path / "log.db"), lambda: fake))
+    cid = say(client, "red shoes").json()["conversation"]
+    me = {"visitor": VISITOR, "conversation": cid}
+    client.post("/api/cart/set", json={**me, "product_id": "B000000001", "quantity": 2})
+    say(client, "nice", conversation=cid)
+    assert online.CART_CHANGED in [m.get("content") for m in fake.requests[-1]["input"]]
+    client.post("/api/order", json={**me, "expected": {"B000000001": 2}})
+    say(client, "bye", conversation=cid)
+    notes = [m["content"] for m in fake.requests[-1]["input"] if m.get("role") == "developer"]
+    assert notes == [online.CART_CHANGED, online.ORDERED]
+
+
 def test_page_is_served(chat):
     assert "Shopping assistant" in chat()[0].get("/").text
 

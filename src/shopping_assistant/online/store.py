@@ -1,8 +1,9 @@
-"""Conversation log in SQLite: every turn with its tool calls, plus clicks and ratings."""
+"""SQLite: every turn with its tool calls, clicks and ratings, and the carts and demo orders of the visitors."""
 
 import json
 import sqlite3
 import time
+import uuid
 from contextlib import closing
 from dataclasses import asdict
 from pathlib import Path
@@ -21,6 +22,10 @@ create table if not exists turns (
 create table if not exists events (
     conversation text not null references conversations(id), number integer not null, at real not null,
     kind text not null check (kind in ('click', 'up', 'down')), product_id text, comment text
+);
+create table if not exists carts (visitor text primary key, lines text not null);
+create table if not exists orders (
+    id text primary key, visitor text not null, conversation text, at real not null, lines text not null
 );
 create index if not exists events_by_conversation on events (conversation, number);
 """
@@ -53,6 +58,26 @@ class Store:
         with self._db() as db:
             row = (conversation, number, time.time(), kind, product_id, comment)
             db.execute("insert into events values (?, ?, ?, ?, ?, ?)", row)
+
+    def cart(self, visitor: str) -> list[dict]:
+        with self._db() as db:
+            row = db.execute("select lines from carts where visitor = ?", (visitor,)).fetchone()
+        return json.loads(row["lines"]) if row else []
+
+    def save_cart(self, visitor: str, lines: list[dict]):
+        with self._db() as db:
+            db.execute("replace into carts values (?, ?)", (visitor, json.dumps(lines, ensure_ascii=False)))
+
+    def order(self, visitor: str, conversation: str | None, lines: list[dict]) -> str:
+        """Turn the cart into a demo order. Both happen or neither does."""
+        order = uuid.uuid4().hex[:8]
+        with self._db() as db:
+            db.execute("begin immediate")
+            row = (order, visitor, conversation, time.time(), json.dumps(lines, ensure_ascii=False))
+            db.execute("insert into orders values (?, ?, ?, ?, ?)", row)
+            db.execute("delete from carts where visitor = ?", (visitor,))
+            db.execute("commit")
+        return order
 
     def outcomes(self, experiment: str) -> dict[str, list[dict]]:
         """One row of outcome metrics per visitor, grouped by variant."""

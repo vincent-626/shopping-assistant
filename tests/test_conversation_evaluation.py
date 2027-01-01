@@ -4,7 +4,7 @@ import pytest
 
 from shopping_assistant.agent.assistant import Turn
 from shopping_assistant.evaluation.conversation import run
-from shopping_assistant.evaluation.conversation.cases import SCRIPTED, SCRIPTED_HARD, Case, scripted
+from shopping_assistant.evaluation.conversation.cases import SCRIPTED, SCRIPTED_CART, SCRIPTED_HARD, Case, scripted
 from shopping_assistant.evaluation.conversation.models import STYLES
 from shopping_assistant.evaluation.conversation.run import found_exact, misfits, passed, rule_checks, summary
 
@@ -12,9 +12,9 @@ STEP = {"tool": "search_products", "input": {"query": "x"}, "output": '[{"title"
 
 
 def test_scripted_cases_load_with_unique_ids():
-    cases = scripted(SCRIPTED) + scripted(SCRIPTED_HARD)
+    cases = scripted(SCRIPTED) + scripted(SCRIPTED_HARD) + scripted(SCRIPTED_CART)
     assert len({c.id for c in cases}) == len(cases) >= 30
-    assert all(c.messages and c.criterion for c in cases)
+    assert all(c.messages and (c.criterion or c.cart is not None) for c in cases)
 
 
 def test_invented_price_fails_but_repeating_a_known_one_does_not():
@@ -64,3 +64,16 @@ def test_a_product_may_miss_something_only_if_the_reply_says_so(monkeypatch, fit
     monkeypatch.setattr(run, "fits", lambda client, need, chat, reply, listings: [entry])
     turns = [Turn("x", "Try this", products=["A"]), Turn("thanks", "Bye")]
     assert len(misfits(None, Case("c", need="blue shoe", labels={"A": label}), turns)) == wrong
+
+
+def test_cart_is_compared_with_what_the_assistant_showed():
+    def check(cart, *lines):
+        cart_lines = [{"product_id": p, "quantity": q} for p, q in lines]
+        turns = [Turn("show me", products=["A", "B"]), Turn("add it", cart=cart_lines)]
+        return rule_checks(Case("c", cart=cart), turns)["right cart"]
+
+    assert check([[[0, 1], 2]], ("B", 2)) is True
+    assert check([[[0, 1], 2]], ("A", 2)) is False
+    assert check([], ("A", 1)) is False
+    assert check([["A", 1]], ("A", 1)) is True
+    assert check([[[0, 2], 1]], ("A", 1)) is None  # there was no third product
