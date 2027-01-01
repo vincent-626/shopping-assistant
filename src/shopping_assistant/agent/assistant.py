@@ -108,7 +108,7 @@ class Assistant:
         model: str = ASSISTANT_MODEL,
         effort: str = "medium",
         system: str = SYSTEM,
-        fact_check: bool = True,
+        fact_check: bool = False,
     ):
         self.toolbox = toolbox
         self.client = client or make_client()

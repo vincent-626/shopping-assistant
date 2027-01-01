@@ -142,6 +142,10 @@ the model's own search results are the next thing to try.
 candidates of both searches, fetched 1,000 deep. The best 50 did not contain clearly more exact matches (recall@50
 +0.003, −0.010 to +0.016, on 527 tuning queries), so the extra stage was removed.
 
+**Shorter queries from the assistant.** The assistant searches with about 6 words. Cutting its queries after 5 or 6 words
+did not clearly find more exact matches: in the first 8 results, 48% of the searches had one instead of 45% (difference
++0.04, −0.02 to +0.10, on 68 recorded needs). Cutting after 3 words was clearly worse (−0.11, −0.20 to −0.02).
+
 ## Limitations
 
 - **Sparse labels.** Only about 3 in 10 of the first ten results have a label. nDCG@10 is therefore a lower bound,

@@ -170,7 +170,7 @@ def checked(*reports):
         call("search_products", **SEARCH), text("A solid red shoe [[B000000001]]."), text("A red shoe [[B000000001]]."),
         reports=reports,
     )  # fmt: skip
-    return Assistant(Toolbox(FakeSearch()), client)
+    return Assistant(Toolbox(FakeSearch()), client, fact_check=True)
 
 
 def test_unsupported_detail_is_corrected_once():

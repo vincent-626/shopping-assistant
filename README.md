@@ -32,7 +32,7 @@ Measured on the 8,956 queries of the official ESCI test set, scored once at the 
 The [evaluation report](docs/evaluation.md) covers the method, confidence intervals and limitations.
 
 The assistant passed 44 of 45 basic conversations. On a harder set with vague shoppers, typos and misleading listings, it
-passed 57 and 55 of 62 in two runs.
+passed 57 of 62, 55 of 62 and 51 of 61 in three runs.
 In separate tests, the cart and the saved facts were exactly right in every conversation.
 [How it is tested](docs/assistant.md) explains the checks, compares two models and shows how far to trust the judge.
 

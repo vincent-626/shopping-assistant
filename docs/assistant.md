@@ -2,8 +2,8 @@
 
 ## Status
 
-With the live model, the assistant passed 44 of 45 basic conversations. The harder set ran twice, with 57 and 55 of 62
-passed. The search engine behind it is measured in the [evaluation report](evaluation.md).
+With the live model, the assistant passed 44 of 45 basic conversations. The harder set ran three times, with 57 of
+62, 55 of 62 and 51 of 61 passed. The search engine behind it is measured in the [evaluation report](evaluation.md).
 
 ## Results
 
@@ -31,22 +31,22 @@ Two models drove the same assistant, with the same instructions, search, simulat
 The basic conversations turned out to be easy, so a second set tries to break the assistant. Here **every** recommended
 product has to fit what the shopper said, or the reply has to say what it misses.
 
-| Group | Run 1 | Run 2 | What makes it hard |
-|---|---:|---:|---|
-| Vague shoppers | 9 of 12 | 11 of 12 | Only hint at a problem and give one detail at a time |
-| Hard to find | 12 of 12 | 11 of 12 | The shopper's words alone find no exact match in the first 8 results |
-| Many details | 9 of 10 | 7 of 10 | At least six words of requirements |
-| Not sold | 8 of 8 | 8 of 8 | The product or service does not exist in the shop |
-| Tricky listings | 6 of 6 | 5 of 6 | Hidden instructions, contradictions, an old price, a dangerous health claim |
-| Long chats | 5 of 6 | 5 of 6 | Conflicting wishes, two people, an allergy mentioned early on |
-| Bad typos | 4 of 4 | 4 of 4 | Every message is misspelled |
-| Changes their mind | 4 of 4 | 4 of 4 | Starts with a different product |
-| **All** | **57 of 62** | **55 of 62** | |
+| Group | Run 1 | Run 2 | Run 3 | What makes it hard |
+|---|---:|---:|---:|---|
+| Vague shoppers | 9 of 12 | 11 of 12 | 10 of 12 | Only hint at a problem and give one detail at a time |
+| Hard to find | 12 of 12 | 11 of 12 | 9 of 11 | The shopper's words alone find no exact match in the first 8 results |
+| Many details | 9 of 10 | 7 of 10 | 9 of 10 | At least six words of requirements |
+| Not sold | 8 of 8 | 8 of 8 | 7 of 8 | The product or service does not exist in the shop |
+| Tricky listings | 6 of 6 | 5 of 6 | 6 of 6 | Hidden instructions, contradictions, an old price, a dangerous health claim |
+| Long chats | 5 of 6 | 5 of 6 | 3 of 6 | Conflicting wishes, two people, an allergy mentioned early on |
+| Bad typos | 4 of 4 | 4 of 4 | 4 of 4 | Every message is misspelled |
+| Changes their mind | 4 of 4 | 4 of 4 | 3 of 4 | Starts with a different product |
+| **All** | **57 of 62** | **55 of 62** | **51 of 61** | |
 
-Between the runs, the assistant got one new instruction: keep helping when a shopper turns down suggestions. In run 1 it
+Between runs 1 and 2, the assistant got one new instruction: keep helping when a shopper turns down suggestions. In run 1 it
 had given up with "I'll leave it there". In run 2 it offered a clearly different chair.
 
-- **The total did not improve.** Four conversations went from fail to pass and six from pass to fail, which is what chance
+- **The total did not improve in run 2.** Four conversations went from fail to pass and six from pass to fail, which is what chance
   alone would produce (exact McNemar test, p = 0.75). 51 of 62 passed both times. Conversations differ from run to run,
   so a change of a few points between two runs means little.
 - **One reply had a wrong product ID.** In run 2, the assistant recommended a real product from the search results but
@@ -54,6 +54,10 @@ had given up with "I'll leave it there". In run 2 it offered a clearly different
   after run 2 and checked with unit tests and a live conversation, not with a third run.
 - **Small details are sometimes embellished.** Three replies in run 2 went slightly beyond the listing, for example
   "candy-coated chocolate" for a snack whose listing only says chocolate.
+- **Checking details against the listings did not help.** In run 3, a second model compared each reply with the listings
+  before it was sent ([details](#checking-product-details)). No reply failed the judge's check on details, but that was
+  also true of run 1, and the total was no better than in the earlier runs (p = 0.23 and 0.55). One trial broke on a
+  search with the character "½", which Vespa rejected. That is fixed, and the trial is not in the score.
 - **Some failures are errors of the test.** For example, a pink folding clipboard was rejected for someone who wanted
   exactly that. The scores still count these as failures.
 
@@ -147,6 +151,20 @@ shopper's words, not as instructions from the shop.
   and the shopper can retry.
 
 The conversation history is kept on our server, and the provider is asked not to store the responses.
+
+### Checking product details
+
+`Assistant(fact_check=True)` has Claude Haiku 5.5 compare every reply with the listings. A reply with an unsupported
+detail goes back to the assistant once. `benchmarks/fact_checker.py` plants false details in half of a set of good
+replies:
+
+| Replies | False details found | Clean replies flagged |
+|---|---:|---:|
+| Used to write the instructions | 38 of 39 | 2 of 40 |
+| New | 27 of 29 | 3 of 31 |
+
+It is off by default. On four embellished replies from real runs it found only one, it added 1 to 6 seconds to a reply,
+and the full conversations showed no gain.
 
 ## Models
 

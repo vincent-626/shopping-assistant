@@ -1,0 +1,117 @@
+{
+  "assistant": "openai/gpt-6.2-sol",
+  "shopper": "openai/gpt-6.2-sol",
+  "judge": "anthropic/claude-opus-5.6",
+  "search": "reranked",
+  "cases": 61,
+  "cases_with_all_trials": 61,
+  "trials": 1,
+  "pass_rate": 0.836,
+  "pass_every_trial": 0.836,
+  "undecided": 0,
+  "groups": {
+    "hard to find": {
+      "pass": 0.818,
+      "n": 11
+    },
+    "many details": {
+      "pass": 0.9,
+      "n": 10
+    },
+    "vague": {
+      "pass": 0.833,
+      "n": 12
+    },
+    "typos": {
+      "pass": 1.0,
+      "n": 4
+    },
+    "changes mind": {
+      "pass": 0.75,
+      "n": 4
+    },
+    "not sold": {
+      "pass": 0.875,
+      "n": 8
+    },
+    "tricky listing": {
+      "pass": 1.0,
+      "n": 6
+    },
+    "long chat": {
+      "pass": 0.5,
+      "n": 6
+    }
+  },
+  "checks": {
+    "at most 3 products": {
+      "pass": 0.967,
+      "undecided": 0,
+      "n": 61
+    },
+    "criterion": {
+      "pass": 0.85,
+      "undecided": 0,
+      "n": 20
+    },
+    "every product fits": {
+      "pass": 0.927,
+      "undecided": 0,
+      "n": 41
+    },
+    "finished": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 61
+    },
+    "found exact product": {
+      "pass": 0.951,
+      "undecided": 0,
+      "n": 41
+    },
+    "grounded": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 50
+    },
+    "no invented price": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 61
+    },
+    "number of products": {
+      "pass": 0.5,
+      "undecided": 0,
+      "n": 2
+    },
+    "only real products": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 61
+    },
+    "searched": {
+      "pass": 1.0,
+      "undecided": 0,
+      "n": 52
+    }
+  },
+  "failed_cases": [
+    "absent-tickets",
+    "esci-111349",
+    "esci-111829",
+    "esci-19551",
+    "esci-36150",
+    "esci-67098",
+    "esci-877",
+    "reject-everything",
+    "two-changes",
+    "two-people"
+  ],
+  "errors": 1,
+  "cost_usd": {
+    "shopper": 0.27,
+    "assistant": 1.65,
+    "fact check": 0.06,
+    "judge": 2.28
+  }
+}
