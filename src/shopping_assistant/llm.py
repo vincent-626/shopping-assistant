@@ -14,6 +14,7 @@ BASE_URL = os.environ.get("LLM_BASE_URL", "https://openrouter.ai/api/v1")
 ASSISTANT_MODEL = os.environ.get("ASSISTANT_MODEL", "openai/gpt-6.2-sol")
 SHOPPER_MODEL = os.environ.get("SHOPPER_MODEL", "openai/gpt-6.2-sol")
 JUDGE_MODEL = os.environ.get("JUDGE_MODEL", "anthropic/claude-opus-5.6")
+FACT_CHECK_MODEL = os.environ.get("FACT_CHECK_MODEL", "anthropic/claude-haiku-5.5")
 
 # Optional limit per model. New OpenRouter accounts get 20 requests a minute, and a test run would exceed that.
 REQUESTS_PER_MINUTE = float(os.environ.get("LLM_REQUESTS_PER_MINUTE", 0))

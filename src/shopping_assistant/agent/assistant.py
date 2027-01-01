@@ -1,20 +1,32 @@
 """The shopping assistant: one conversation, driven by a small tool loop."""
 
 import json
+import logging
 import re
 import time
 from dataclasses import dataclass, field
 
+import openai
+from pydantic import ValidationError
+
 from ..llm import ASSISTANT_MODEL, make_client, record_cost, wait_turn
 from .cart import Cart
+from .fact_check import unsupported
 from .memory import Memory
 from .tools import Toolbox, definitions
 
+log = logging.getLogger(__name__)
 MAX_STEPS = 8
 PRODUCT_REF = re.compile(r"\[\[([A-Z0-9]{10})\]\]")
 CORRECTION = """\
 The shopper has not seen your last reply, because no tool returned these product ids: {ids}. Write the whole reply \
 again with the correct ids from the tool results, or without those products. Do not mention this correction.\
+"""
+FACT_CORRECTION = """\
+The shopper has not seen your last reply, because a check found details that the listings do not support:
+{claims}
+Write the whole reply again without these details, or say that the listing does not mention them. If a tool result \
+does support one, keep it. Change nothing else and do not mention this correction.\
 """
 
 SYSTEM = """\
@@ -71,6 +83,7 @@ class Turn:
     products: list[str] = field(default_factory=list)  # recommended, and seen in a tool result
     unknown_products: list[str] = field(default_factory=list)  # mentioned, but never returned by a tool
     corrected: list[str] = field(default_factory=list)  # unknown products in a first draft that was sent back
+    unsupported: list[str] = field(default_factory=list)  # details in a draft that the fact check sent back
     steps: list[dict] = field(default_factory=list)
     cart: list[dict] = field(default_factory=list)  # after the turn
     checkout: bool = False  # the assistant opened the checkout
@@ -89,11 +102,17 @@ class Assistant:
     """Holds the history of one conversation. The history is only ever appended to."""
 
     def __init__(
-        self, toolbox: Toolbox, client=None, model: str = ASSISTANT_MODEL, effort: str = "medium", system: str = SYSTEM
+        self,
+        toolbox: Toolbox,
+        client=None,
+        model: str = ASSISTANT_MODEL,
+        effort: str = "medium",
+        system: str = SYSTEM,
+        fact_check: bool = True,
     ):
         self.toolbox = toolbox
         self.client = client or make_client()
-        self.model, self.effort, self.system = model, effort, system
+        self.model, self.effort, self.system, self.fact_check = model, effort, system, fact_check
         self.messages: list[dict] = []
         self.notes: list[dict] = []
 
@@ -151,8 +170,24 @@ class Assistant:
     def _unknown(self, reply: str) -> list[str]:
         return [p for p in mentioned(reply) if p not in self.toolbox.seen]
 
+    def _unsupported(self, turn: Turn) -> list:
+        """If the check itself breaks, the reply goes out unchecked: no answer is worse than an unchecked one."""
+        named = mentioned(turn.reply)
+        products = [self.toolbox.seen[p] for p in named if p in self.toolbox.seen]
+        others = [product for p, product in self.toolbox.seen.items() if p not in named]
+        if not products:
+            return []
+        try:
+            claims, cost = unsupported(self.client, turn.reply, products, others)
+        except (openai.APIError, ValidationError) as e:
+            log.warning("fact check failed: %s", type(e).__name__)
+            return []
+        turn.cost += cost
+        return claims
+
     def _loop(self, turn: Turn):
-        """Call the model until it replies. A reply with a mistyped product id is sent back once."""
+        """Call the model until it replies. A draft with an unknown product id or a false detail is sent back."""
+        checked = not self.fact_check
         for _ in range(MAX_STEPS):
             response = self._call()
             turn.model = response.model
@@ -178,10 +213,17 @@ class Assistant:
             if not calls:
                 turn.reply = "\n\n".join(part.text for part in parts).strip()
                 unknown = self._unknown(turn.reply)
-                if not unknown or turn.corrected:
+                if unknown and not turn.corrected:
+                    turn.corrected = unknown
+                    self.messages.append({"role": "developer", "content": CORRECTION.format(ids=", ".join(unknown))})
+                    continue
+                claims = [] if checked else self._unsupported(turn)
+                if not claims:
                     return
-                turn.corrected = unknown
-                self.messages.append({"role": "developer", "content": CORRECTION.format(ids=", ".join(unknown))})
+                checked = True
+                turn.unsupported = [c.quote for c in claims]
+                text = "\n".join(f'- "{c.quote}"' for c in claims)
+                self.messages.append({"role": "developer", "content": FACT_CORRECTION.format(claims=text)})
             for call in calls:
                 arguments = parse_arguments(call.arguments)
                 output, is_error = self.toolbox.run(call.name, arguments)

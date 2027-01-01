@@ -1,5 +1,7 @@
+import httpx2
+import openai
 import pytest
-from fakes import FakeClient, FakeSearch, call, refusal, text
+from fakes import FakeClient, FakeSearch, call, claim, refusal, text
 
 from shopping_assistant.agent.assistant import MAX_STEPS, Assistant
 from shopping_assistant.agent.tools import Toolbox, definitions
@@ -161,3 +163,32 @@ def test_secrets_are_never_saved(secret):
 def test_ordinary_numbers_can_be_saved():
     fact = "Window is 120 x 140 cm, door is 200 x 90 cm"
     assert assistant(call("remember", text=fact, replaces=None), text("Ok")).send("x").memory[0]["text"] == fact
+
+
+def checked(*reports):
+    client = FakeClient(
+        call("search_products", **SEARCH), text("A solid red shoe [[B000000001]]."), text("A red shoe [[B000000001]]."),
+        reports=reports,
+    )  # fmt: skip
+    return Assistant(Toolbox(FakeSearch()), client)
+
+
+def test_unsupported_detail_is_corrected_once():
+    a = checked([claim("solid red")], [claim("red")])
+    turn = a.send("red shoes")
+    assert turn.reply == "A red shoe [[B000000001]]." and turn.unsupported == ["solid red"]
+    assert "solid red" in a.client.requests[2]["input"][-1]["content"]
+
+
+@pytest.mark.parametrize(
+    "report",
+    [
+        [],
+        [claim("solid red", "implied")],
+        [claim("solid red", misleading=False)],
+        openai.APIConnectionError(request=httpx2.Request("POST", "http://test")),  # the check itself is down
+    ],
+)
+def test_reply_goes_out_as_it_is(report):
+    turn = checked(report).send("red shoes")
+    assert turn.reply == "A solid red shoe [[B000000001]]." and turn.unsupported == []

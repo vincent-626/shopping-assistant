@@ -3,6 +3,8 @@
 import json
 from types import SimpleNamespace as NS
 
+from shopping_assistant.agent.fact_check import Claim, Report
+
 
 class Item(NS):
     """One output item. Like the real ones, it can be turned into a dictionary for the history."""
@@ -29,10 +31,22 @@ def call(name: str, stopped_by: str | None = None, **arguments):
     return response(item, "incomplete" if stopped_by else "completed", stopped_by)
 
 
+def claim(quote: str, verdict: str = "not stated", misleading: bool = True):
+    return Claim(quote=quote, listing="Says nothing", verdict=verdict, misleading=misleading)
+
+
 class FakeClient:
-    def __init__(self, *responses):
-        self.queue, self.requests = list(responses), []
-        self.responses = NS(create=self._create)
+    """Answers with the given responses. `reports` are the results of the fact check, which finds nothing by default."""
+
+    def __init__(self, *responses, reports=()):
+        self.queue, self.requests, self.reports = list(responses), [], list(reports)
+        self.responses = NS(create=self._create, parse=self._parse)
+
+    def _parse(self, **request):
+        report = self.reports.pop(0) if self.reports else []
+        if isinstance(report, Exception):
+            raise report
+        return NS(output_parsed=Report(claims=report), usage=NS(cost=0.001))
 
     def _create(self, **request):
         self.requests.append(request | {"input": list(request["input"])})
